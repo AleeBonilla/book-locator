@@ -26,6 +26,8 @@ type View = 'todo' | 'camino' | 'resultado';
 
 // El plano no trae alturas: todos los muebles miden lo mismo.
 const ALTO = 42;
+// Cada cuánto cambian los libros encendidos del anaquel buscado.
+const SHUFFLE_MS = 450;
 
 // Generador pseudoaleatorio con semilla (mulberry32): los libros de un mueble
 // salen iguales en cada visita.
@@ -248,6 +250,19 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     );
     let halos: THREE.Mesh[] = [];
     let dirty: number[] = [];
+    // Libros de los anaqueles buscados. El libro puede ser cualquiera de ellos:
+    // en vez de pintarlos todos igual, cada tanto se encienden unos distintos.
+    let candidates: { start: number; count: number; kind: 0 | 1 }[] = [];
+    let lastShuffle = 0;
+    const strong = [FOUND.shelf, NEIGHBOR.shelf];
+    const soft = [FOUND, NEIGHBOR].map((c) => new THREE.Color(c.books).lerp(new THREE.Color(c.shelf), 0.45).getHex());
+    const shuffle = () => {
+      for (const { start, count, kind } of candidates) {
+        const sure = Math.floor(Math.random() * count); // al menos uno encendido
+        for (let k = 0; k < count; k++) paint(start + k, k === sure || Math.random() < 0.3 ? strong[kind] : soft[kind]);
+      }
+      shelving.instanceColor!.needsUpdate = true;
+    };
 
     // Camino: cinta en el piso y puntas de flecha que avanzan por ella.
     const trackMaterial = new THREE.MeshBasicMaterial({ color: ROUTE_TRACK });
@@ -350,7 +365,11 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         if (t === 1) move = null;
       }
       if (!reduced.matches) {
-        if (halos.length) haloMaterials.forEach((m) => (m.opacity = 0.35 + 0.2 * Math.sin(now / 280)));
+        if (halos.length) haloMaterials.forEach((m) => (m.opacity = 0.2 + 0.12 * Math.sin(now / 280)));
+        if (candidates.length && now - lastShuffle > SHUFFLE_MS) {
+          lastShuffle = now;
+          shuffle();
+        }
         if (routeLength > 20) flowing.forEach((head, n) => place(head, (n * PASO_FLECHA + now * 0.03) % (routeLength - 6)));
       }
       render();
@@ -440,6 +459,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         dirty = [];
         halos.forEach((h) => three.remove(h));
         halos = [];
+        candidates = [];
         const mark = (i: number, color: number) => {
           paint(i, color);
           dirty.push(i);
@@ -460,6 +480,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             const i = u.n - position;
             if (i < 0 || i >= u.n) continue;
             books(i, colors.shelf);
+            candidates.push({ start: u.shelves[i][0], count: u.shelves[i][1], kind: h.kind === 'neighbor' ? 1 : 0 });
             const step = u.height / u.n;
             const halo = new THREE.Mesh(unit, haloMaterials[h.kind === 'neighbor' ? 1 : 0]);
             halo.scale.set(u.alongX ? u.long + 1.2 : u.across + 1.6, step, u.alongX ? u.across + 1.6 : u.long + 1.2);

@@ -69,14 +69,17 @@ export function ShelfUnit3D({
     // Una sola geometría unitaria para todas las piezas, escalada por malla.
     const unit = new BoxGeometry(1, 1, 1);
     const white = new Color(0xffffff);
-    const black = new Color(0x000000);
     const frameMaterial = new MeshLambertMaterial({ color: colors.unit });
     const bookMaterials = [0, 0.4, 0.7].map(
       (t) => new MeshLambertMaterial({ color: new Color(colors.books).lerp(white, t * 0.5) }),
     );
-    const markedMaterials = [0, 0.12].map(
-      (t) => new MeshLambertMaterial({ color: new Color(colors.shelf).lerp(black, t) }),
-    );
+    // El libro puede ser cualquiera del anaquel buscado: sus libros alternan
+    // entre el tono fuerte y uno intermedio, y cada tanto cambian cuáles.
+    const markedMaterials = [
+      new MeshLambertMaterial({ color: colors.shelf }),
+      new MeshLambertMaterial({ color: new Color(colors.books).lerp(new Color(colors.shelf), 0.45) }),
+    ];
+    const candidates: Mesh[] = [];
     const boxMaterial = new MeshBasicMaterial({
       color: colors.shelf,
       transparent: true,
@@ -88,6 +91,7 @@ export function ShelfUnit3D({
       mesh.scale.set(w, h, d);
       mesh.position.set(x, y, z);
       scene.add(mesh);
+      return mesh;
     };
 
     piece(G, H, D, -W / 2, H / 2, 0, frameMaterial);
@@ -106,7 +110,8 @@ export function ShelfUnit3D({
       for (let x = -W / 2 + G; x < W / 2 - G - 7; ) {
         const width = 3.5 + random() * 4;
         const height = (step - G) * (0.62 + random() * 0.3);
-        piece(width, height, D * 0.72, x + width / 2, base + height / 2, 1, palette[Math.floor(random() * palette.length)]);
+        const book = piece(width, height, D * 0.72, x + width / 2, base + height / 2, 1, palette[Math.floor(random() * palette.length)]);
+        if (isMarked) candidates.push(book);
         x += width + 0.4;
       }
       if (isMarked) piece(W - G, step - G, D + 2, 0, base + (step - G) / 2, 0, boxMaterial);
@@ -126,14 +131,20 @@ export function ShelfUnit3D({
 
     const render = () => renderer.render(scene, camera);
     let frame = 0;
-    const loop = () => {
+    let lastShuffle = 0;
+    const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
+      if (now - lastShuffle > 450) {
+        lastShuffle = now;
+        const sure = Math.floor(Math.random() * candidates.length);
+        candidates.forEach((book, k) => (book.material = markedMaterials[k === sure || Math.random() < 0.3 ? 0 : 1]));
+      }
       controls.update();
       render();
     };
     // Con movimiento reducido solo se dibuja cuando algo cambia.
     if (reducedMotion) controls.addEventListener('change', render);
-    else loop();
+    else frame = requestAnimationFrame(loop);
 
     const observer = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = canvas;
