@@ -47,7 +47,12 @@ const ANIMATION_MS = 600;
 const MARGEN_PISO = 40;
 const MIN_DISTANCE = 90;
 const MAX_DISTANCE = 1900;
-const PASO_FLECHA = 16;
+// Camino: puntitos en el aire, a media altura de los muebles, y una flecha
+// cada cinco piezas. PASO_CAMINO es la separación entre piezas.
+const PASO_CAMINO = 6;
+const ALTURA_CAMINO = ALTO / 2;
+// Alrededor de la figura no se dibujan piezas del camino, para que no la atraviesen.
+const HUECO_FIGURA = 14;
 // Recorrido: velocidad de la figura (unidades de piso por segundo) y dónde va
 // la cámara que la sigue, detrás y arriba, para verla por encima de los muebles.
 const TOUR_SPEED = 55;
@@ -271,11 +276,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       shelving.instanceColor!.needsUpdate = true;
     };
 
-    // Camino: línea punteada en el piso y puntas de flecha en 3D (conos) que
-    // avanzan por ella hasta el mueble.
+    // Camino: una fila de puntitos en el aire, con una flecha (cono) cada cinco
+    // piezas, que avanza hasta el mueble.
     const trackMaterial = new THREE.MeshLambertMaterial({ color: ROUTE_TRACK });
     const arrowMaterial = new THREE.MeshLambertMaterial({ color: ROUTE });
-    const arrowGeometry = new THREE.ConeGeometry(3.4, 9, 20);
+    const dotGeometry = new THREE.SphereGeometry(1.3, 12, 8);
+    const arrowGeometry = new THREE.ConeGeometry(2.8, 7.5, 20);
     arrowGeometry.rotateX(-Math.PI / 2); // la punta hacia −z, que es «adelante» en place()
     const routeGroup = new THREE.Group();
     three.add(routeGroup);
@@ -298,11 +304,11 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       const along = Math.min(s, routeLength) - leg.start;
       return out.set(leg.x0 + leg.dx * along, 0, leg.z0 + leg.dz * along);
     };
-    // Pone una punta a la distancia s del camino, apuntando hacia adelante.
-    const place = (head: THREE.Mesh, s: number) => {
+    // Pone una pieza a la distancia s del camino, apuntando hacia adelante.
+    const place = (piece: THREE.Mesh, s: number) => {
       const leg = legAt(s);
-      pointAt(s, head.position).y = 0.8 + 3.4 * head.scale.x;
-      head.rotation.y = Math.atan2(-leg.dx, -leg.dz);
+      pointAt(s, piece.position).y = ALTURA_CAMINO;
+      piece.rotation.y = Math.atan2(-leg.dx, -leg.dz);
     };
 
     // Recorrido: una figura camina por el camino, de la entrada al mueble, y
@@ -347,6 +353,18 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     const endTour = () => {
       tour = null;
       controls.enabled = true;
+    };
+    // Acomoda las piezas del camino, corridas `shift` unidades hacia adelante,
+    // y esconde las que quedarían sobre la figura.
+    let routeEnd: THREE.Mesh | null = null;
+    const layRoute = (shift: number) => {
+      const span = routeLength - PASO_CAMINO;
+      const hidden = (piece: THREE.Mesh) => avatar.visible && Math.hypot(piece.position.x - avatar.position.x, piece.position.z - avatar.position.z) < HUECO_FIGURA;
+      flowing.forEach((piece, n) => {
+        place(piece, (n * PASO_CAMINO + shift) % span);
+        piece.visible = !hidden(piece);
+      });
+      if (routeEnd) routeEnd.visible = !hidden(routeEnd);
     };
 
     const camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
@@ -436,7 +454,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
           lastShuffle = now;
           shuffle();
         }
-        if (routeLength > 20) flowing.forEach((head, n) => place(head, (n * PASO_FLECHA + now * 0.03) % (routeLength - 6)));
+        if (flowing.length) layRoute(now * 0.02);
       }
       render();
       requestFrame();
@@ -568,6 +586,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         legs = [];
         routeLength = 0;
         flowing = [];
+        routeEnd = null;
         if (tour) endTour();
         avatar.visible = false;
         tourEnd = null;
@@ -579,24 +598,18 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             legs.push({ x0, z0, dx: (x1 - x0) / length, dz: (z1 - z0) / length, start: routeLength, length });
             routeLength += length;
           }
-          // Línea punteada: un tramo corto cada 8 unidades.
-          for (let s = 4; s < routeLength - 6; s += 8) {
-            const dash = new THREE.Mesh(unit, trackMaterial);
-            const alongX = Math.abs(legAt(s).dx) > 0.5;
-            dash.scale.set(alongX ? 4 : 1.8, 0.7, alongX ? 1.8 : 4);
-            pointAt(s, dash.position).y = 0.75;
-            routeGroup.add(dash);
+          if (routeLength > 4 * PASO_CAMINO) {
+            for (let n = 0; n * PASO_CAMINO < routeLength - PASO_CAMINO; n++) {
+              const piece = n % 5 === 4 ? new THREE.Mesh(arrowGeometry, arrowMaterial) : new THREE.Mesh(dotGeometry, trackMaterial);
+              routeGroup.add(piece);
+              flowing.push(piece);
+            }
           }
-          for (let s = 0; s < routeLength - PASO_FLECHA; s += PASO_FLECHA) {
-            const head = new THREE.Mesh(arrowGeometry, arrowMaterial);
-            place(head, s);
-            routeGroup.add(head);
-            flowing.push(head);
-          }
-          const end = new THREE.Mesh(arrowGeometry, arrowMaterial);
-          end.scale.setScalar(1.9);
-          place(end, routeLength);
-          routeGroup.add(end);
+          // La flecha del final, más grande, queda fija junto al mueble.
+          routeEnd = new THREE.Mesh(arrowGeometry, arrowMaterial);
+          routeEnd.scale.setScalar(1.7);
+          place(routeEnd, routeLength);
+          routeGroup.add(routeEnd);
           // La figura espera en la entrada, mirando hacia el camino.
           const goal = list.map((item) => (item.kind === 'found' ? units.get(item.code) : undefined)).find((u) => u !== undefined);
           if (goal) {
@@ -605,6 +618,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             avatar.rotation.y = Math.atan2(legs[0].dx, legs[0].dz);
             avatar.visible = true;
           }
+          layRoute(0);
         }
         requestFrame();
         redraw();
@@ -620,6 +634,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         if (reduced.matches) {
           stepTour(routeLength, 0);
           endTour();
+          layRoute(0);
         } else {
           tour = { start: performance.now(), duration: (routeLength / TOUR_SPEED) * 1000 };
         }
@@ -704,6 +719,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       canvas.removeEventListener('webglcontextlost', onContextLost);
       // Las piezas del camino pueden no estar en la escena en este momento.
       arrowGeometry.dispose();
+      dotGeometry.dispose();
       trackMaterial.dispose();
       arrowMaterial.dispose();
       three.traverse((object) => {

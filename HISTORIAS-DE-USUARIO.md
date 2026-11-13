@@ -79,7 +79,7 @@ Los requerimientos que se derivan de estas historias, con su trazabilidad, está
 
 **Como** lector, **quiero** ver por dónde caminar desde la entrada hasta el mueble **para** llegar sin recorrer toda la sala.
 
-- Una línea punteada en el piso, con puntas de flecha en 3D que avanzan por ella, va desde la entrada hasta el frente del mueble encontrado, rodeando estantes y mobiliario.
+- Una fila de puntos en el aire, a media altura de los muebles, con una flecha en 3D cada cinco piezas, avanza desde la entrada hasta el frente del mueble encontrado, rodeando estantes y mobiliario. Alrededor de la figura no se dibujan, para que no la atraviesen.
 - El botón «Ver el camino» encuadra el camino completo; al buscar, la vista ya lo encuadra.
 - El botón «Recorrido» hace caminar una figura desde la entrada hasta el mueble, con la cámara siguiéndola desde atrás; al llegar, la figura queda frente al mueble. Con «reducir movimiento» se muestra directamente la llegada.
 - En el anaquel buscado se enciende un libro a la vez, al azar: el libro puede ser cualquiera de ese anaquel. Si el resultado abarca dos anaqueles, cada uno lleva el suyo.
