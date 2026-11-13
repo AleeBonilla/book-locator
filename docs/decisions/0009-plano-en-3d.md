@@ -53,7 +53,7 @@ Los estantes salen del plano, pero el resto de la sala (paredes, vidrios, mostra
 
 ### El camino se calcula, no se dibuja
 
-El camino desde la entrada hasta el mueble encontrado se calcula con una búsqueda sobre una cuadrícula del piso (`apps/web/src/lib/route.ts`): los estantes y el mobiliario son obstáculos, penaliza los giros para que haya pocas esquinas, y el destino es el frente de uno de los lados largos del mueble, el que dé el camino más corto. Se dibuja como una cinta en el piso con puntas de flecha que avanzan por ella.
+El camino desde la entrada hasta el mueble encontrado se calcula con una búsqueda sobre una cuadrícula del piso (`apps/web/src/lib/route.ts`): los estantes y el mobiliario son obstáculos, penaliza los giros para que haya pocas esquinas, y el destino es el frente de uno de los lados largos del mueble, el que dé el camino más corto. Se dibuja como una línea punteada en el piso con puntas de flecha en 3D que avanzan por ella. El botón «Recorrido» hace caminar una figura por ese mismo camino, con la cámara siguiéndola en tercera persona.
 
 Como la entrada es un punto del archivo de la sala, **el camino solo existe cuando ese archivo se aplica**. Tampoco existe si el resultado es solo un mueble vecino de un hueco. Calcularlo evita dibujarlo a mano para cada mueble y se rehace solo si el plano cambia.
 

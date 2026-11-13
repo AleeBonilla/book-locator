@@ -263,4 +263,9 @@
   .busqueda-principal .lienzo-boton .corto {
     display: inline;
   }
+
+  /* En 3D no caben todos en una fila: acercar y alejar se hacen con dos dedos. */
+  .busqueda-principal .lienzo-3d .lienzo-boton-zoom {
+    display: none;
+  }
 }

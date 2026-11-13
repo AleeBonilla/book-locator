@@ -48,6 +48,11 @@ const MARGEN_PISO = 40;
 const MIN_DISTANCE = 90;
 const MAX_DISTANCE = 1900;
 const PASO_FLECHA = 16;
+// Recorrido: velocidad de la figura (unidades de piso por segundo) y dónde va
+// la cámara que la sigue, detrás y arriba, para verla por encima de los muebles.
+const TOUR_SPEED = 55;
+const CHASE_BACK = 170;
+const CHASE_UP = 190;
 // (1, 1, 1): el punto de vista desde el que se dibujó el plano isométrico.
 const ISO = new THREE.Vector3(1, 1, 1).normalize();
 
@@ -86,6 +91,7 @@ function routeTo(footprints: Footprint[], floor: Rect, highlights: MapHighlight[
 interface SceneApi {
   mark: (highlights: MapHighlight[], route: Point[] | null) => void;
   frame: (view: View, animate: boolean) => void;
+  tour: () => void;
   zoomBy: (factor: number, clientX?: number, clientY?: number) => void;
   panBy: (right: number, forward: number) => void;
   rotateBy: (angle: number) => void;
@@ -265,11 +271,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       shelving.instanceColor!.needsUpdate = true;
     };
 
-    // Camino: cinta en el piso y puntas de flecha que avanzan por ella.
-    const trackMaterial = new THREE.MeshBasicMaterial({ color: ROUTE_TRACK });
-    const arrowMaterial = new THREE.MeshBasicMaterial({ color: ROUTE, side: THREE.DoubleSide });
-    const arrowGeometry = new THREE.BufferGeometry();
-    arrowGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -5, -4.5, 0, 4, 4.5, 0, 4], 3));
+    // Camino: línea punteada en el piso y puntas de flecha en 3D (conos) que
+    // avanzan por ella hasta el mueble.
+    const trackMaterial = new THREE.MeshLambertMaterial({ color: ROUTE_TRACK });
+    const arrowMaterial = new THREE.MeshLambertMaterial({ color: ROUTE });
+    const arrowGeometry = new THREE.ConeGeometry(3.4, 9, 20);
+    arrowGeometry.rotateX(-Math.PI / 2); // la punta hacia −z, que es «adelante» en place()
     const routeGroup = new THREE.Group();
     three.add(routeGroup);
     interface Leg {
@@ -283,11 +290,63 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     let legs: Leg[] = [];
     let routeLength = 0;
     let flowing: THREE.Mesh[] = [];
+    const legAt = (s: number) => legs.find((l) => s <= l.start + l.length) ?? legs[legs.length - 1];
+    // Punto del piso a la distancia s del camino. Antes del inicio sigue la
+    // recta del primer tramo hacia atrás (ahí va la cámara al empezar el recorrido).
+    const pointAt = (s: number, out: THREE.Vector3) => {
+      const leg = s < 0 ? legs[0] : legAt(s);
+      const along = Math.min(s, routeLength) - leg.start;
+      return out.set(leg.x0 + leg.dx * along, 0, leg.z0 + leg.dz * along);
+    };
     // Pone una punta a la distancia s del camino, apuntando hacia adelante.
     const place = (head: THREE.Mesh, s: number) => {
-      const leg = legs.find((l) => s <= l.start + l.length) ?? legs[legs.length - 1];
-      head.position.set(leg.x0 + leg.dx * (s - leg.start), 1, leg.z0 + leg.dz * (s - leg.start));
+      const leg = legAt(s);
+      pointAt(s, head.position).y = 0.8 + 3.4 * head.scale.x;
       head.rotation.y = Math.atan2(-leg.dx, -leg.dz);
+    };
+
+    // Recorrido: una figura camina por el camino, de la entrada al mueble, y
+    // la cámara la sigue en tercera persona.
+    const avatar = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(4.2, 16, 6, 16), new THREE.MeshLambertMaterial({ color: ROUTE }));
+    body.position.y = 12.2;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(4.6, 20, 14), new THREE.MeshLambertMaterial({ color: 0xf4f1ea }));
+    head.position.y = 29.5;
+    avatar.add(body, head);
+    avatar.visible = false;
+    three.add(avatar);
+    let tour: { start: number; duration: number } | null = null;
+    let tourEnd: THREE.Vector3 | null = null; // centro del mueble al que lleva el camino
+    const walker = new THREE.Vector3();
+    const chase = new THREE.Vector3();
+    const look = new THREE.Vector3();
+    const finalCam = new THREE.Vector3();
+    // Coloca la figura y la cámara para la distancia s del camino.
+    const stepTour = (s: number, now: number) => {
+      pointAt(s, walker);
+      const leg = legAt(s);
+      const arrived = s >= routeLength;
+      avatar.position.set(walker.x, arrived ? 0 : Math.abs(Math.sin(now / 110)) * 1.2, walker.z);
+      // Camina mirando hacia adelante; al llegar, se vuelve hacia el mueble.
+      avatar.rotation.y = arrived && tourEnd ? Math.atan2(tourEnd.x - walker.x, tourEnd.z - walker.z) : Math.atan2(leg.dx, leg.dz);
+      pointAt(s - CHASE_BACK, chase).y = CHASE_UP;
+      pointAt(Math.min(s + 20, routeLength), look).y = 18;
+      // En el último trecho la cámara se acerca, siempre desde atrás y por
+      // encima de los muebles y las columnas, y pasa a mirar el mueble.
+      const k = Math.min(Math.max((s - (routeLength - 70)) / 70, 0), 1);
+      if (k > 0 && tourEnd) {
+        pointAt(routeLength - 110, finalCam).y = 125;
+        const e = k * k * (3 - 2 * k);
+        chase.lerp(finalCam, e);
+        look.lerp(tourEnd, e);
+      }
+      camera.position.copy(chase);
+      controls.target.copy(look);
+      camera.lookAt(look);
+    };
+    const endTour = () => {
+      tour = null;
+      controls.enabled = true;
     };
 
     const camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
@@ -365,6 +424,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         controls.update();
         if (t === 1) move = null;
       }
+      if (tour) {
+        const t = Math.min((now - tour.start) / tour.duration, 1);
+        // Arranca y frena suave.
+        stepTour((t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)) * routeLength, now);
+        if (t === 1) endTour();
+      }
       if (!reduced.matches) {
         if (halos.length) haloMaterials.forEach((m) => (m.opacity = 0.2 + 0.12 * Math.sin(now / 280)));
         if (candidates.length && now - lastShuffle > SHUFFLE_MS) {
@@ -379,7 +444,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     // Solo se sigue dibujando mientras algo se anima.
     const requestFrame = () => {
       if (raf) return;
-      if (move || (!reduced.matches && (halos.length || flowing.length))) raf = requestAnimationFrame(frameLoop);
+      if (move || tour || (!reduced.matches && (halos.length || flowing.length))) raf = requestAnimationFrame(frameLoop);
     };
     // Un cuadro suelto, para cuando algo cambia sin animación.
     const redraw = () => {
@@ -396,6 +461,8 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     });
 
     const goTo = (to: { target: THREE.Vector3; position: THREE.Vector3; fx: number; fy: number }, animate: boolean) => {
+      // Cualquier otro encuadre interrumpe el recorrido.
+      if (tour) endTour();
       clampTarget(to.target, to.position);
       // La distancia queda dentro de los límites de los controles.
       const offset = to.position.clone().sub(to.target);
@@ -501,6 +568,9 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         legs = [];
         routeLength = 0;
         flowing = [];
+        if (tour) endTour();
+        avatar.visible = false;
+        tourEnd = null;
         if (path) {
           for (let i = 1; i < path.length; i++) {
             const [x0, z0] = path[i - 1];
@@ -508,10 +578,14 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             const length = Math.hypot(x1 - x0, z1 - z0);
             legs.push({ x0, z0, dx: (x1 - x0) / length, dz: (z1 - z0) / length, start: routeLength, length });
             routeLength += length;
-            const strip = new THREE.Mesh(unit, trackMaterial);
-            strip.scale.set(Math.abs(x1 - x0) + 2.4, 0.3, Math.abs(z1 - z0) + 2.4);
-            strip.position.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
-            routeGroup.add(strip);
+          }
+          // Línea punteada: un tramo corto cada 8 unidades.
+          for (let s = 4; s < routeLength - 6; s += 8) {
+            const dash = new THREE.Mesh(unit, trackMaterial);
+            const alongX = Math.abs(legAt(s).dx) > 0.5;
+            dash.scale.set(alongX ? 4 : 1.8, 0.7, alongX ? 1.8 : 4);
+            pointAt(s, dash.position).y = 0.75;
+            routeGroup.add(dash);
           }
           for (let s = 0; s < routeLength - PASO_FLECHA; s += PASO_FLECHA) {
             const head = new THREE.Mesh(arrowGeometry, arrowMaterial);
@@ -520,11 +594,35 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             flowing.push(head);
           }
           const end = new THREE.Mesh(arrowGeometry, arrowMaterial);
-          end.scale.set(1.8, 1, 1.8);
+          end.scale.setScalar(1.9);
           place(end, routeLength);
           routeGroup.add(end);
+          // La figura espera en la entrada, mirando hacia el camino.
+          const goal = list.map((item) => (item.kind === 'found' ? units.get(item.code) : undefined)).find((u) => u !== undefined);
+          if (goal) {
+            tourEnd = new THREE.Vector3(goal.cx, goal.height / 2, goal.cz);
+            pointAt(0, avatar.position);
+            avatar.rotation.y = Math.atan2(legs[0].dx, legs[0].dz);
+            avatar.visible = true;
+          }
         }
         requestFrame();
+        redraw();
+      },
+
+      // La figura camina de la entrada al mueble y la cámara la sigue. Con
+      // «reducir movimiento» se salta directo a la llegada.
+      tour() {
+        if (!legs.length || !tourEnd) return;
+        move = null;
+        controls.enabled = false;
+        avatar.visible = true;
+        if (reduced.matches) {
+          stepTour(routeLength, 0);
+          endTour();
+        } else {
+          tour = { start: performance.now(), duration: (routeLength / TOUR_SPEED) * 1000 };
+        }
         redraw();
       },
 
@@ -604,6 +702,10 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       controls.dispose();
       // Primero se quita el aviso: la pérdida forzada no debe activar el 2D.
       canvas.removeEventListener('webglcontextlost', onContextLost);
+      // Las piezas del camino pueden no estar en la escena en este momento.
+      arrowGeometry.dispose();
+      trackMaterial.dispose();
+      arrowMaterial.dispose();
       three.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         object.geometry.dispose();
@@ -695,6 +797,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             <span className="corto">Camino</span>
           </button>
         )}
+        {route && (
+          <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Recorrido desde la entrada" onClick={() => scene.current?.tour()}>
+            <span className="largo">Recorrido</span>
+            <span className="corto">Recorrer</span>
+          </button>
+        )}
         {highlights.length > 0 && (
           <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Ir al resultado" onClick={() => scene.current?.frame('resultado', true)}>
             <span className="largo">Ir al resultado</span>
@@ -705,12 +813,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
           <span className="largo">Ver todo el plano</span>
           <span className="corto">Todo</span>
         </button>
-        <button type="button" className="lienzo-boton" aria-label="Acercar" onClick={() => scene.current?.zoomBy(1.4)}>
+        <button type="button" className="lienzo-boton lienzo-boton-zoom" aria-label="Acercar" onClick={() => scene.current?.zoomBy(1.4)}>
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" />
           </svg>
         </button>
-        <button type="button" className="lienzo-boton" aria-label="Alejar" onClick={() => scene.current?.zoomBy(1 / 1.4)}>
+        <button type="button" className="lienzo-boton lienzo-boton-zoom" aria-label="Alejar" onClick={() => scene.current?.zoomBy(1 / 1.4)}>
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M4 10h12" stroke="currentColor" strokeWidth="1.8" />
           </svg>
