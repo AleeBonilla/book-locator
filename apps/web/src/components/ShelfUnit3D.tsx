@@ -42,12 +42,16 @@ export function ShelfUnit3D({
   const key = positions.join(',');
 
   useEffect(() => {
-    const canvas = host.current?.querySelector('canvas');
-    if (!host.current || !canvas) return;
+    if (!host.current) return;
+    // Un lienzo nuevo por ejecución: uno cuyo contexto se soltó a la fuerza no sirve de nuevo.
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    host.current.appendChild(canvas);
     let renderer: WebGLRenderer;
     try {
       renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     } catch {
+      canvas.remove();
       setFailed(true);
       return;
     }
@@ -111,6 +115,8 @@ export function ShelfUnit3D({
     const camera = new PerspectiveCamera(30, 1, 5, 2000);
     camera.position.set(190, 190, 380);
     const controls = new OrbitControls(camera, canvas);
+    // OrbitControls pone touch-action: none en línea; así el deslizamiento vertical sigue desplazando el panel.
+    canvas.style.touchAction = 'pan-y';
     controls.target.set(0, H / 2, 0);
     controls.enableZoom = false;
     controls.enablePan = false;
@@ -152,14 +158,15 @@ export function ShelfUnit3D({
       controls.dispose();
       unit.dispose();
       for (const material of [frameMaterial, boxMaterial, ...bookMaterials, ...markedMaterials]) material.dispose();
+      // dispose() no suelta el contexto; el navegador solo admite ~16 vivos.
+      renderer.forceContextLoss();
       renderer.dispose();
+      canvas.remove();
     };
   }, [key, total, tone]);
 
   if (failed) return <ShelfDiagram positions={positions} total={total} />;
   return (
-    <div className="mueble-3d" ref={host}>
-      <canvas aria-hidden="true" />
-    </div>
+    <div className="mueble-3d" ref={host} />
   );
 }

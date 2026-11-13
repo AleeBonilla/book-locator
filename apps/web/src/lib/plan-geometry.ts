@@ -96,9 +96,11 @@ export function readFigures(svg: string): Figure[] | null {
   const figures: Figure[] = [];
   for (const el of root.querySelectorAll('[id^="loc-"]')) {
     const tag = el.tagName.toLowerCase();
-    // Con transform la posición dibujada ya no es la de los puntos.
+    // Con transform (atributo o style), un svg anidado, un symbol o un use, la
+    // posición dibujada ya no es la de los puntos.
     for (let n: Element | null = el; n && n !== root.parentElement; n = n.parentElement) {
-      if (n.hasAttribute('transform')) return null;
+      if (n.hasAttribute('transform') || /transform/i.test(n.getAttribute('style') ?? '')) return null;
+      if (n !== el && n !== root && ['svg', 'symbol', 'use'].includes(n.tagName.toLowerCase())) return null;
     }
     let points: [number, number][] | null;
     if (tag === 'path') points = parsePathPoints(el.getAttribute('d') ?? '');

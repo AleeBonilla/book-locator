@@ -9,7 +9,9 @@
   display: block;
   width: 100%;
   height: 100%;
-  /* El deslizamiento vertical sigue desplazando el panel; el horizontal gira. */
+  /* El deslizamiento vertical sigue desplazando el panel; el horizontal gira.
+     OrbitControls pone touch-action: none en línea, así que ShelfUnit3D.tsx
+     lo repite en pan-y; esto cubre el lienzo antes de crear los controles. */
   touch-action: pan-y;
 }
 

@@ -254,6 +254,10 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     // Dónde queda, como fracción del lienzo, el centro de lo que se mira.
     let center = { fx: 0.5, fy: 0.5 };
     let resultBox: Rect | null = null;
+    // Último encuadre pedido y los márgenes con que se calculó: si cambian los
+    // márgenes (p. ej. al girar una tableta), el encuadre viejo queda descentrado.
+    let lastView: View = 'todo';
+    let framedInsets = getInsetsRef.current();
     const point = new THREE.Vector3();
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -360,6 +364,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     // Zona del lienzo que no tapa el panel, y dónde cae su centro.
     const freeArea = () => {
       const { left, bottom } = getInsetsRef.current();
+      framedInsets = { left, bottom };
       const w = el.clientWidth;
       const h = el.clientHeight;
       const freeW = Math.max(w - left, w * 0.4);
@@ -464,12 +469,15 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       },
 
       frame(view, animate) {
+        lastView = view;
         if (view === 'camino' && legs.length) {
           const xs = [legs[0].x0, ...legs.map((l) => l.x0 + l.dx * l.length)];
           const zs = [legs[0].z0, ...legs.map((l) => l.z0 + l.dz * l.length)];
           const x = Math.min(...xs);
           const z = Math.min(...zs);
-          goTo(fit(pad({ x, z, w: Math.max(...xs) - x, d: Math.max(...zs) - z }, 30), MIN_DISTANCE), animate);
+          // Con varios muebles marcados, el encuadre incluye a todos, no solo el camino.
+          const routeBox = pad({ x, z, w: Math.max(...xs) - x, d: Math.max(...zs) - z }, 30);
+          goTo(fit(resultBox ? boundsOf([routeBox, pad(resultBox, 15)]) : routeBox, MIN_DISTANCE), animate);
         } else if (view === 'resultado' && resultBox) {
           // El mueble con un poco de entorno, lo bastante cerca para leer los anaqueles.
           goTo(fit(pad(resultBox, 15), 110), animate);
@@ -519,7 +527,9 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       if (!w || !h) return;
       renderer.setSize(w, h);
       camera.aspect = w / h;
-      applyOffset();
+      const insets = getInsetsRef.current();
+      if (insets.left !== framedInsets.left || insets.bottom !== framedInsets.bottom) api.frame(lastView, false);
+      else applyOffset();
       redraw();
     };
     const observer = new ResizeObserver(resize);
@@ -532,6 +542,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       cancelAnimationFrame(raf);
       observer.disconnect();
       controls.dispose();
+      // Primero se quita el aviso: la pérdida forzada no debe activar el 2D.
       canvas.removeEventListener('webglcontextlost', onContextLost);
       three.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
@@ -539,6 +550,8 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         for (const material of [object.material].flat()) material.dispose();
         if (object instanceof THREE.InstancedMesh) object.dispose();
       });
+      // dispose() no suelta el contexto; el navegador solo admite ~16 vivos.
+      renderer.forceContextLoss();
       renderer.dispose();
       canvas.remove();
     };
@@ -631,6 +644,16 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Ver todo el plano" onClick={() => scene.current?.frame('todo', true)}>
           <span className="largo">Ver todo el plano</span>
           <span className="corto">Todo</span>
+        </button>
+        <button type="button" className="lienzo-boton" aria-label="Acercar" onClick={() => scene.current?.zoomBy(1.4)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+        </button>
+        <button type="button" className="lienzo-boton" aria-label="Alejar" onClick={() => scene.current?.zoomBy(1 / 1.4)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 10h12" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
         </button>
         {children}
       </div>

@@ -53,16 +53,24 @@ export function SearchPage() {
   // Con ?vista=2d no se descarga three.js: se pide al pasar a 3D.
   const load3D = offered && !want2D;
   useEffect(() => {
-    if (!load3D) return;
+    // Al volver de 2D a 3D ya está todo cargado: no se pide otra vez.
+    if (!load3D || (modules && structure)) return;
+    let cancelled = false;
     // Si un trozo no carga, se queda el 2D en vez de dejar la página en blanco.
     Promise.all([import('../components/Map3D.tsx'), import('../components/ShelfUnit3D.tsx'), fetchStructure()]).then(
       ([map3D, shelf3D, { shelves }]) => {
+        if (cancelled) return;
         setModules([map3D, shelf3D]);
         setStructure(shelves);
       },
-      () => setBroken(true),
+      () => {
+        if (!cancelled) setBroken(true);
+      },
     );
-  }, [load3D]);
+    return () => {
+      cancelled = true;
+    };
+  }, [load3D, modules, structure]);
 
   const footprints = useMemo(() => (map.status === 'ready' ? planGeometry(map.svg) : null), [map]);
   const can3D = offered && footprints !== null && !broken;
@@ -159,8 +167,10 @@ export function SearchPage() {
       const sets = byCode.get(code) ?? { found: new Set<number>(), neighbor: new Set<number>() };
       byCode.set(code, sets);
       const set = sets[result.relation === 'contains' ? 'found' : 'neighbor'];
-      // Igual que shelfOf en SearchResults: el nivel bajo la figura marcada.
-      const shelf = result.below_highlight.at(-1);
+      // La escena dibuja un anaquel por hijo directo de la figura: solo cuando
+      // el resultado queda un nivel bajo ella ese nivel es el anaquel; si no,
+      // se marca el mueble entero (sin anaqueles) en vez de uno equivocado.
+      const shelf = result.below_highlight.length === 1 ? result.below_highlight[0] : undefined;
       // 0 solo deja constancia de que el mueble salió, aunque sin anaquel.
       set.add(shelf ? shelf.position : 0);
     }
@@ -187,7 +197,9 @@ export function SearchPage() {
     refocus.current = true;
     setParams(next, { replace: true });
   };
-  const viewSwitch = can3D && (
+  // Solo con la vista 3D a la vista, o si el lector eligió 2D: mientras carga three.js
+  // el botón diría "2D" sin hacer nada visible.
+  const viewSwitch = can3D && (is3D || want2D) && (
     <button
       ref={switchButton}
       type="button"
