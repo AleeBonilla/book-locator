@@ -196,18 +196,17 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       put(-long / 2 + GROSOR / 2, height / 2, 0, GROSOR, height, across, WOOD);
       put(long / 2 - GROSOR / 2, height / 2, 0, GROSOR, height, across, WOOD);
       for (let i = 0; i <= n; i++) put(0, i * step + GROSOR / 2, 0, long, GROSOR, across, WOOD);
-      // Libros de grosor y alto distintos, con anaqueles a medio llenar, como
-      // en la sala. La semilla sale del código para que un mueble se vea igual
-      // en cada visita.
+      // Libros de grosor y alto distintos que llenan el anaquel de lado a
+      // lado. La semilla sale del código para que un mueble se vea igual en
+      // cada visita.
       const random = seeded(f.code);
       const room = long - 2 * GROSOR - 0.6;
       const gap = step - GROSOR;
       for (let i = 0; i < n; i++) {
         const start = base.length;
-        const filled = room * (0.55 + random() * 0.45);
-        for (let at = 0; ; ) {
-          const thick = 1 + random() * 1.4;
-          if (at + thick > filled) break;
+        for (let at = 0; at < room - 0.6; ) {
+          // El último libro toma lo que quede, para no dejar un hueco al final.
+          const thick = Math.min(1 + random() * 1.4, room - at);
           const tall = gap * (0.55 + random() * 0.37);
           put(-room / 2 + at + thick / 2, i * step + GROSOR + tall / 2, 0, thick, tall, across * (0.55 + random() * 0.2), BOOKS[Math.floor(random() * BOOKS.length)]);
           at += thick + 0.15;
