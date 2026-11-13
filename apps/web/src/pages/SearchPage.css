@@ -10,6 +10,11 @@
   overflow: hidden;
 }
 
+.busqueda-mapa {
+  position: absolute;
+  inset: 0;
+}
+
 .busqueda-cargando {
   position: absolute;
   inset: 0;
@@ -189,19 +194,30 @@
 }
 
 /* =========================================================
-   Celular: el panel es una hoja inferior y el plano queda arriba.
+   Celular: el plano arriba, sin nada encima, y la respuesta abajo.
    ========================================================= */
 @media (max-width: 719px) {
+  .busqueda-principal {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .busqueda-mapa {
+    position: relative;
+    inset: auto;
+    flex: 0 0 66%;
+    min-height: 0;
+  }
+
   .panel {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    position: static;
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    max-height: 62%;
-    padding: var(--e5) var(--e4) var(--e4);
+    max-height: none;
+    padding: var(--e4);
     border-radius: 0;
-    box-shadow: 0 -6px 20px rgb(0 40 85 / 0.16);
+    box-shadow: 0 -1px 0 var(--linea-suave);
   }
 
   .panel-titulo {
@@ -218,5 +234,33 @@
   .con-resultado .resultado {
     margin-top: var(--e4);
     padding-top: var(--e4);
+  }
+
+  /* Botones del plano: una sola fila, más chicos y con la etiqueta corta. */
+  .busqueda-principal .lienzo-controles {
+    right: var(--e2);
+    bottom: var(--e2);
+    gap: var(--e1);
+    flex-wrap: nowrap;
+  }
+
+  .busqueda-principal .lienzo-boton {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 var(--e2);
+    font-size: 0.8125rem;
+    box-shadow: none;
+  }
+
+  .busqueda-principal .lienzo-boton-texto svg {
+    display: none;
+  }
+
+  .busqueda-principal .lienzo-boton .largo {
+    display: none;
+  }
+
+  .busqueda-principal .lienzo-boton .corto {
+    display: inline;
   }
 }

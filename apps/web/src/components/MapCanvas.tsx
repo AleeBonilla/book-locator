@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import './MapCanvas.css';
 
 export interface MapHighlight {
@@ -6,6 +6,9 @@ export interface MapHighlight {
   // found: el resultado de la búsqueda (rojo). neighbor: vecina de un hueco.
   // selected: la ubicación elegida en el panel de administración.
   kind: 'found' | 'neighbor' | 'selected';
+  // Anaqueles marcados dentro de la figura (1 = el de arriba). Solo los usa
+  // la vista 3D; el plano 2D marca la figura entera.
+  shelves?: number[];
 }
 
 const FIGURE_CLASS: Record<MapHighlight['kind'], string> = {
@@ -31,6 +34,8 @@ interface Props {
   focusKey: number;
   // Clic (sin arrastrar) sobre una figura etiquetada: recibe su código.
   onFigureClick?: (code: string) => void;
+  // Botones extra al final de los controles (p. ej. el cambio 2D/3D).
+  children?: ReactNode;
 }
 
 interface Box {
@@ -45,12 +50,12 @@ const MIN_ZOOM = 0.6; // y el más grande, el contenido / 0,6
 const ANIMATION_MS = 450;
 // Alto de la fila de controles, abajo a la derecha: al encuadrar, la figura
 // no debe quedar debajo de ellos.
-const CONTROLS_HEIGHT = 64;
+export const CONTROLS_HEIGHT = 64;
 
 // Plano interactivo: se desplaza arrastrando, se acerca con la rueda, con
 // dos dedos, con doble clic, con el teclado o con los botones. Se trabaja
 // sobre el viewBox del SVG, así el dibujo sigue nítido con cualquier zoom.
-export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick }: Props) {
+export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick, children }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const svgEl = useRef<SVGSVGElement | null>(null);
@@ -411,12 +416,13 @@ export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick 
 
       <div className="lienzo-controles" role="toolbar" aria-label="Controles del plano">
         {highlights.length > 0 && (
-          <button type="button" className="lienzo-boton lienzo-boton-texto" onClick={focusHighlights}>
+          <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Ir al resultado" onClick={focusHighlights}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
               <circle cx="10" cy="10" r="2.2" fill="currentColor" />
             </svg>
-            Ir al resultado
+            <span className="largo">Ir al resultado</span>
+            <span className="corto">Resultado</span>
           </button>
         )}
         <button type="button" className="lienzo-boton" aria-label="Acercar" onClick={() => zoomAt(1.5, undefined, undefined, true)}>
@@ -434,6 +440,7 @@ export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick 
             <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
           </svg>
         </button>
+        {children}
       </div>
     </div>
   );

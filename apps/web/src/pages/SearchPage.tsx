@@ -4,7 +4,8 @@ import { MapCanvas, type Insets, type MapHighlight } from '../components/MapCanv
 import { SearchResults } from '../components/SearchResults.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
 import { ApiError, type SearchResponse } from '../lib/api-types.ts';
-import { fetchMap, search } from '../lib/search.ts';
+import { planGeometry } from '../lib/plan-geometry.ts';
+import { fetchMap, fetchStructure, search } from '../lib/search.ts';
 import { sanitizeMap } from '../lib/sanitize-map.ts';
 import './SearchPage.css';
 
@@ -18,6 +19,9 @@ type SearchState =
 // Respuesta de una búsqueda, con la búsqueda a la que corresponde.
 type Answer = SearchState & { request: string };
 
+// Código de la vista 3D: se descarga aparte, solo si la vista se puede usar.
+type Modules3D = [typeof import('../components/Map3D.tsx'), typeof import('../components/ShelfUnit3D.tsx')];
+
 type MapState = { status: 'loading' } | { status: 'ready'; svg: string } | { status: 'unavailable' };
 
 export function SearchPage() {
@@ -30,6 +34,14 @@ export function SearchPage() {
   const [focusKey, setFocusKey] = useState(0);
   const [insets, setInsets] = useState<Insets>({ left: 0, bottom: 0 });
   const panel = useRef<HTMLDivElement>(null);
+  const [structure, setStructure] = useState<Record<string, number> | null>(null);
+  const [modules, setModules] = useState<Modules3D | null>(null);
+  // La vista 3D falló (no cargó, no hay WebGL o se perdió el contexto): queda el 2D.
+  const [broken, setBroken] = useState(false);
+
+  // La vista 3D se puede ofrecer salvo que esté apagada o el usuario use colores forzados.
+  const [offered] = useState(() => import.meta.env.VITE_VISTA_3D !== 'off' && !matchMedia('(forced-colors: active)').matches);
+  const want2D = params.get('vista') === '2d';
 
   useEffect(() => {
     fetchMap().then(
@@ -37,6 +49,26 @@ export function SearchPage() {
       () => setMap({ status: 'unavailable' }),
     );
   }, []);
+
+  // Con ?vista=2d no se descarga three.js: se pide al pasar a 3D.
+  const load3D = offered && !want2D;
+  useEffect(() => {
+    if (!load3D) return;
+    // Si un trozo no carga, se queda el 2D en vez de dejar la página en blanco.
+    Promise.all([import('../components/Map3D.tsx'), import('../components/ShelfUnit3D.tsx'), fetchStructure()]).then(
+      ([map3D, shelf3D, { shelves }]) => {
+        setModules([map3D, shelf3D]);
+        setStructure(shelves);
+      },
+      () => setBroken(true),
+    );
+  }, [load3D]);
+
+  const footprints = useMemo(() => (map.status === 'ready' ? planGeometry(map.svg) : null), [map]);
+  const can3D = offered && footprints !== null && !broken;
+  const view3D = can3D && !want2D && modules && structure && footprints ? { Map3D: modules[0].Map3D, ShelfUnit3D: modules[1].ShelfUnit3D, footprints, structure } : null;
+  const is3D = view3D !== null;
+  const markBroken = useCallback(() => setBroken(true), []);
 
   // Zona del plano que tapa el panel: a la izquierda en escritorio, abajo en
   // celular. El plano encuadra los resultados en el resto. Se mide en el
@@ -46,9 +78,8 @@ export function SearchPage() {
     if (!el) return { left: 0, bottom: 0 };
     const parent = el.parentElement!.getBoundingClientRect();
     const box = el.getBoundingClientRect();
-    return matchMedia('(max-width: 719px)').matches
-      ? { left: 0, bottom: parent.bottom - box.top }
-      : { left: box.right - parent.left + 16, bottom: 0 };
+    // En celular el panel va debajo del plano y no lo tapa.
+    return matchMedia('(max-width: 719px)').matches ? { left: 0, bottom: 0 } : { left: box.right - parent.left + 16, bottom: 0 };
   }, []);
 
   useEffect(() => {
@@ -119,25 +150,79 @@ export function SearchPage() {
   const response = state.status === 'done' ? state.response : null;
   const highlights = useMemo<MapHighlight[]>(() => {
     if (!response) return [];
-    const byCode = new Map<string, MapHighlight>();
+    // Por figura: sus anaqueles marcados, separados por tipo. Si un mueble sale
+    // como encontrado y como vecino, gana el encontrado.
+    const byCode = new Map<string, Record<'found' | 'neighbor', Set<number>>>();
     for (const result of response.results) {
-      if (!result.highlight_code) continue;
-      const kind = result.relation === 'contains' ? 'found' : 'neighbor';
-      if (byCode.get(result.highlight_code)?.kind !== 'found') byCode.set(result.highlight_code, { code: result.highlight_code, kind });
+      const code = result.highlight_code;
+      if (!code) continue;
+      const sets = byCode.get(code) ?? { found: new Set<number>(), neighbor: new Set<number>() };
+      byCode.set(code, sets);
+      const set = sets[result.relation === 'contains' ? 'found' : 'neighbor'];
+      // Igual que shelfOf en SearchResults: el nivel bajo la figura marcada.
+      const shelf = result.below_highlight.at(-1);
+      // 0 solo deja constancia de que el mueble salió, aunque sin anaquel.
+      set.add(shelf ? shelf.position : 0);
     }
-    return [...byCode.values()];
+    return [...byCode].map(([code, sets]): MapHighlight => {
+      const kind = sets.found.size > 0 ? 'found' : 'neighbor';
+      return { code, kind, shelves: [...sets[kind]].filter((position) => position > 0).sort((a, b) => a - b) };
+    });
   }, [response]);
 
   const invalid = state.status === 'invalid';
+
+  // Cambia entre 2D y 3D con ?vista=2d, conservando el código. Al cambiar de
+  // vista los controles se vuelven a montar: el foco vuelve al botón.
+  const switchButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (refocus.current) switchButton.current?.focus();
+    refocus.current = false;
+  }, [is3D]);
+  const toggleView = () => {
+    const next = new URLSearchParams(params);
+    if (want2D) next.delete('vista');
+    else next.set('vista', '2d');
+    refocus.current = true;
+    setParams(next, { replace: true });
+  };
+  const viewSwitch = can3D && (
+    <button
+      ref={switchButton}
+      type="button"
+      className="lienzo-boton lienzo-boton-texto"
+      aria-label={want2D ? 'Cambiar a la vista 3D' : 'Cambiar a la vista 2D'}
+      onClick={toggleView}
+    >
+      {want2D ? '3D' : '2D'}
+    </button>
+  );
 
   return (
     <div className="busqueda">
       <SiteHeader />
       <main className="busqueda-principal" style={{ '--lienzo-inferior': `${insets.bottom}px` } as CSSProperties}>
-        {map.status === 'ready' && (
-          <MapCanvas svg={map.svg} highlights={highlights} getInsets={measureInsets} focusKey={focusKey} />
-        )}
-        {map.status === 'loading' && <div className="busqueda-cargando" aria-hidden="true" />}
+        <div className="busqueda-mapa">
+          {map.status === 'ready' &&
+            (view3D ? (
+              <view3D.Map3D
+                footprints={view3D.footprints}
+                shelfCounts={view3D.structure}
+                highlights={highlights}
+                getInsets={measureInsets}
+                focusKey={focusKey}
+                onFallback={markBroken}
+              >
+                {viewSwitch}
+              </view3D.Map3D>
+            ) : (
+              <MapCanvas svg={map.svg} highlights={highlights} getInsets={measureInsets} focusKey={focusKey}>
+                {viewSwitch}
+              </MapCanvas>
+            ))}
+          {map.status === 'loading' && <div className="busqueda-cargando" aria-hidden="true" />}
+        </div>
 
         <div ref={panel} className={state.status === 'done' ? 'panel con-resultado' : 'panel'}>
           <h1 className="titulo panel-titulo">¿Dónde está su libro?</h1>
@@ -185,7 +270,7 @@ export function SearchPage() {
           )}
 
           <div aria-live="polite">
-            {state.status === 'done' && <SearchResults response={state.response} />}
+            {state.status === 'done' && <SearchResults response={state.response} Diagram={view3D?.ShelfUnit3D} />}
           </div>
         </div>
       </main>

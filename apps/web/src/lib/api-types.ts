@@ -25,6 +25,11 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
+// Cuántos anaqueles tiene cada figura del plano (0 = no se cargaron).
+export interface StructureResponse {
+  shelves: Record<string, number>;
+}
+
 // Error con el formato { error, details? } de la API.
 export class ApiError extends Error {
   readonly status: number;
