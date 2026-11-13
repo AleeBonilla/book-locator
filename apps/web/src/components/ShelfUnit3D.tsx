@@ -73,13 +73,13 @@ export function ShelfUnit3D({
     const bookMaterials = [0, 0.4, 0.7].map(
       (t) => new MeshLambertMaterial({ color: new Color(colors.books).lerp(white, t * 0.5) }),
     );
-    // El libro puede ser cualquiera del anaquel buscado: sus libros alternan
-    // entre el tono fuerte y uno intermedio, y cada tanto cambian cuáles.
+    // El libro puede ser cualquiera del anaquel buscado: se enciende uno a la
+    // vez por anaquel, en el tono fuerte, y cada tanto cambia cuál.
     const markedMaterials = [
       new MeshLambertMaterial({ color: colors.shelf }),
       new MeshLambertMaterial({ color: new Color(colors.books).lerp(new Color(colors.shelf), 0.45) }),
     ];
-    const candidates: Mesh[] = [];
+    const candidates: Mesh[][] = []; // por anaquel buscado
     const boxMaterial = new MeshBasicMaterial({
       color: colors.shelf,
       transparent: true,
@@ -107,11 +107,13 @@ export function ShelfUnit3D({
       const base = i * step + G / 2;
       const isMarked = marked.has(total - i); // i = 0 es el anaquel de abajo
       const palette = isMarked ? markedMaterials : bookMaterials;
+      const shelfBooks: Mesh[] = [];
+      if (isMarked) candidates.push(shelfBooks);
       for (let x = -W / 2 + G; x < W / 2 - G - 7; ) {
         const width = 3.5 + random() * 4;
         const height = (step - G) * (0.62 + random() * 0.3);
         const book = piece(width, height, D * 0.72, x + width / 2, base + height / 2, 1, palette[Math.floor(random() * palette.length)]);
-        if (isMarked) candidates.push(book);
+        if (isMarked) shelfBooks.push(book);
         x += width + 0.4;
       }
       if (isMarked) piece(W - G, step - G, D + 2, 0, base + (step - G) / 2, 0, boxMaterial);
@@ -136,8 +138,10 @@ export function ShelfUnit3D({
       frame = requestAnimationFrame(loop);
       if (now - lastShuffle > 450) {
         lastShuffle = now;
-        const sure = Math.floor(Math.random() * candidates.length);
-        candidates.forEach((book, k) => (book.material = markedMaterials[k === sure || Math.random() < 0.3 ? 0 : 1]));
+        for (const shelfBooks of candidates) {
+          const lit = Math.floor(Math.random() * shelfBooks.length);
+          shelfBooks.forEach((book, k) => (book.material = markedMaterials[k === lit ? 0 : 1]));
+        }
       }
       controls.update();
       render();

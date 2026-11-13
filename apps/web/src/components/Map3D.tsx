@@ -26,7 +26,7 @@ type View = 'todo' | 'camino' | 'resultado';
 
 // El plano no trae alturas: todos los muebles miden lo mismo.
 const ALTO = 42;
-// Cada cuánto cambian los libros encendidos del anaquel buscado.
+// Cada cuánto cambia el libro encendido del anaquel buscado.
 const SHUFFLE_MS = 450;
 
 // Generador pseudoaleatorio con semilla (mulberry32): los libros de un mueble
@@ -251,15 +251,16 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     let halos: THREE.Mesh[] = [];
     let dirty: number[] = [];
     // Libros de los anaqueles buscados. El libro puede ser cualquiera de ellos:
-    // en vez de pintarlos todos igual, cada tanto se encienden unos distintos.
+    // en vez de pintarlos todos igual, se enciende uno a la vez por anaquel,
+    // y cada tanto cambia cuál.
     let candidates: { start: number; count: number; kind: 0 | 1 }[] = [];
     let lastShuffle = 0;
     const strong = [FOUND.shelf, NEIGHBOR.shelf];
     const soft = [FOUND, NEIGHBOR].map((c) => new THREE.Color(c.books).lerp(new THREE.Color(c.shelf), 0.45).getHex());
     const shuffle = () => {
       for (const { start, count, kind } of candidates) {
-        const sure = Math.floor(Math.random() * count); // al menos uno encendido
-        for (let k = 0; k < count; k++) paint(start + k, k === sure || Math.random() < 0.3 ? strong[kind] : soft[kind]);
+        const lit = Math.floor(Math.random() * count);
+        for (let k = 0; k < count; k++) paint(start + k, k === lit ? strong[kind] : soft[kind]);
       }
       shelving.instanceColor!.needsUpdate = true;
     };
