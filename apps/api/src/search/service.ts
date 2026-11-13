@@ -70,6 +70,17 @@ export async function activeMap(): Promise<{ svg: string; version: string }> {
   return { svg: scheme.svg, version: `${scheme.scheme_id}-${scheme.published_at.getTime()}` };
 }
 
+// Cuántas ubicaciones hijas directas tiene cada figura dibujada del plano
+// (0 si no tiene), para que la vista 3D sepa cuántos anaqueles dibujar.
+export async function activeStructure(): Promise<{ shelves: Record<string, number> }> {
+  const scheme = await activeSchemeOrFail();
+  const shelves: Record<string, number> = {};
+  for (const location of scheme.locations.values()) {
+    if (scheme.drawn.has(location.code)) shelves[location.code] = scheme.childCount.get(location.location_id) ?? 0;
+  }
+  return { shelves };
+}
+
 async function activeSchemeOrFail(): Promise<ActiveSchemeSnapshot> {
   const scheme = await loadActiveScheme();
   if (!scheme) throw new UnavailableError("La búsqueda no está disponible: no hay ningún esquema activo");

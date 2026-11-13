@@ -31,3 +31,10 @@ searchRouter.get("/map", async (req, res) => {
   }
   res.type("image/svg+xml").send(svg);
 });
+
+// Hijos directos de cada figura dibujada. Se declara aparte de "/" y "/map":
+// las rutas son exactas, así que el orden no las pisa. Express ya agrega el
+// ETag al JSON; no-cache obliga a revalidar en cada visita.
+searchRouter.get("/structure", async (_req, res) => {
+  res.set("Cache-Control", "no-cache").json(await service.activeStructure());
+});

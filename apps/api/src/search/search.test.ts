@@ -77,6 +77,7 @@ describe("búsqueda pública (HTTP)", { skip: skipWithoutDatabase }, () => {
   it("sin esquema activo responde 503", async () => {
     assert.equal((await search("150")).status, 503);
     assert.equal((await api.anonymous("GET", "/search/map")).status, 503);
+    assert.equal((await api.anonymous("GET", "/search/structure")).status, 503);
   });
 
   it("funciona sin sesión una vez activado el esquema", async () => {
@@ -150,6 +151,16 @@ describe("búsqueda pública (HTTP)", { skip: skipWithoutDatabase }, () => {
     const again = await api.anonymous("GET", "/search/map", undefined, { "If-None-Match": etag });
     assert.equal(again.status, 304);
     assert.equal(again.body, null);
+  });
+
+  it("informa cuántos hijos tiene cada figura dibujada", async () => {
+    const first = await api.anonymous("GET", "/search/structure");
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body, { shelves: { "1-1-1": 3, "1-1-2": 0, "1-2-1": 0 } });
+    assert.equal(first.headers.get("cache-control"), "no-cache");
+    // El ETag lo agrega Express. No se prueba el 304: fetch añade
+    // Cache-Control: no-cache a toda petición condicional y Express la trata como no fresca.
+    assert.ok(first.headers.get("etag"));
   });
 
   it("al activar otro esquema, la búsqueda usa el nuevo", async () => {

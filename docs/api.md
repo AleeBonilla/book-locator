@@ -20,6 +20,7 @@ Reglas en la [decisión 0007](decisions/0007-busqueda-publica.md).
 |---|---|
 | `GET /search?code=…` | Dónde está el código en el esquema activo. **422** si el código es inválido; **503** si no hay esquema activo. |
 | `GET /search/map` | Plano del esquema activo (`image/svg+xml`), con `ETag` (**304** si no cambió). |
+| `GET /search/structure` | Cuántas ubicaciones hijas tiene cada figura dibujada del plano (para la vista 3D). **503** si no hay esquema activo. Con `ETag` y `Cache-Control: no-cache`. |
 
 ```json
 {
@@ -44,6 +45,12 @@ Reglas en la [decisión 0007](decisions/0007-busqueda-publica.md).
 ```
 
 `relation` es `contains` (el rango contiene el código; puede haber varios si se solapan) o, si `found` es `false`, `before` / `after` (las ubicaciones a cada lado del hueco). `highlight_code` es la figura del plano que hay que resaltar (`id="loc-<código>"`).
+
+`GET /search/structure` devuelve una entrada por cada código que tiene figura en el plano del esquema activo, con el número de hijos directos de esa ubicación (`0` si no tiene):
+
+```json
+{ "shelves": { "6-1-10": 5, "6-1-11": 5, "6-2-1": 0 } }
+```
 
 ## Esquemas
 
