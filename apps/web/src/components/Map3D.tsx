@@ -614,6 +614,9 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
           const goal = list.map((item) => (item.kind === 'found' ? units.get(item.code) : undefined)).find((u) => u !== undefined);
           if (goal) {
             tourEnd = new THREE.Vector3(goal.cx, goal.height / 2, goal.cz);
+            // La flecha del final apunta al mueble, no hacia donde venía el
+            // camino: el último tramo corre por el pasillo, paralelo al mueble.
+            routeEnd.rotation.y = Math.atan2(routeEnd.position.x - goal.cx, routeEnd.position.z - goal.cz);
             pointAt(0, avatar.position);
             avatar.rotation.y = Math.atan2(legs[0].dx, legs[0].dz);
             avatar.visible = true;
