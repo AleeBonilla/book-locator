@@ -54,11 +54,46 @@ Los requerimientos que se derivan de estas historias, con su trazabilidad, está
 
 **Como** lector, **quiero** acercar, alejar y desplazar el plano **para** ubicarme en la sala.
 
-- Funciona con la rueda del mouse, arrastrando, con dos dedos, con doble clic, con el teclado y con botones.
-- Al buscar, el plano se acerca solo al resultado, sin quedar tapado por el panel ni por los controles.
-- En celular, el plano queda arriba y el resultado en una hoja inferior.
+- En el plano 2D funciona con la rueda del mouse, arrastrando, con dos dedos, con doble clic, con el teclado y con botones.
+- En el plano 3D, arrastrar con el botón izquierdo (o con un dedo) gira la vista; arrastrar con el botón derecho (o con dos dedos) la desplaza por el piso; la rueda (o el pellizco) acerca y aleja, y el doble clic acerca hacia el punto tocado.
+- En el 3D con el teclado: `+` y `-` acercan y alejan, `0` muestra todo el plano, las flechas desplazan y `Mayús` con las flechas izquierda o derecha giran la vista. Los botones «Ver el camino», «Ir al resultado» y «Ver todo el plano» encuadran cada parte, y «Acercar» y «Alejar» hacen lo mismo que en el 2D.
+- Al buscar, el plano se acerca solo al resultado, sin quedar tapado por el panel ni por los controles; en 3D encuadra el camino desde la entrada o, si no hay camino, el mueble.
+- Con «reducir movimiento» activo en el sistema, los encuadres son inmediatos y la animación se detiene.
+- En celular, el plano queda arriba y la respuesta debajo, sin taparlo, en las dos vistas.
 
-*Frontend:* `components/MapCanvas.tsx`.
+*Frontend:* `components/MapCanvas.tsx` (2D) y `components/Map3D.tsx` (3D); la disposición en celular, en `pages/SearchPage.css`.
+
+### 18. Ver la sala en 3D con el anaquel marcado
+
+**Como** lector, **quiero** ver la sala en 3D, con los muebles y sus anaqueles, **para** reconocer el lugar y saber cuál anaquel revisar.
+
+- La búsqueda abre en 3D si el plano se puede convertir y el navegador tiene WebGL2; si no, muestra el plano 2D sin avisos de error.
+- Cada mueble se dibuja con sus anaqueles. El mueble encontrado se marca en rojo suave y el anaquel buscado en rojo fuerte, con una flecha sobre el mueble; si el código cae en un hueco, los vecinos se marcan igual en turquesa.
+- El panel de resultados muestra ese mueble en 3D con el anaquel marcado, contando desde arriba. Si el 3D no arranca, muestra el diagrama plano.
+- En la sala general se dibujan también las paredes, los vidrios, el mostrador, los sofás y las columnas. Sus medidas son estimadas, no tomadas en el lugar.
+- Con colores forzados del sistema, el plano se muestra en 2D.
+
+*Backend:* `GET /search/structure` (decisión 0009). *Frontend:* `lib/plan-geometry.ts`, `lib/room-sala-general.ts`, `components/Map3D.tsx`, `components/ShelfUnit3D.tsx`, `pages/SearchPage.tsx`.
+
+### 19. Ver el camino desde la entrada
+
+**Como** lector, **quiero** ver por dónde caminar desde la entrada hasta el mueble **para** llegar sin recorrer toda la sala.
+
+- Una cinta en el piso, con flechas que avanzan por ella, va desde la entrada hasta el frente del mueble encontrado, rodeando estantes y mobiliario.
+- El botón «Ver el camino» encuadra el recorrido completo; al buscar, la vista ya lo encuadra.
+- El camino se muestra solo en la sala general y solo cuando hay un mueble encontrado. Si el código cae en un hueco, o el plano es otro, no hay camino y se marca el mueble.
+
+*Frontend:* `lib/route.ts`, `lib/room-sala-general.ts`, `components/Map3D.tsx`.
+
+### 20. Elegir el plano 2D
+
+**Como** lector, **quiero** poder pasar al plano 2D **para** usar la vista que me resulte más clara o más ligera.
+
+- Un botón («2D» / «3D») cambia de vista y conserva el código buscado; `?vista=2d` en la dirección abre el plano 2D, y se puede compartir.
+- Si la página se abre con `?vista=2d`, no se descarga la librería del 3D hasta que se pide pasar a 3D.
+- Quien administra el sistema puede apagar el 3D al compilar la web con `VITE_VISTA_3D=off`; entonces la búsqueda siempre es 2D y no hay botón de cambio.
+
+*Frontend:* `pages/SearchPage.tsx`.
 
 ## Personal de la biblioteca (administración)
 
@@ -159,6 +194,7 @@ Los requerimientos que se derivan de estas historias, con su trazabilidad, está
 
 - Cada figura se etiqueta con el nombre de capa `loc-<código>`, copiado de la hoja de códigos.
 - La guía explica qué está permitido y qué no, cómo exportar desde Figma, Inkscape e Illustrator, y qué significa cada mensaje del reporte.
+- La guía indica también qué necesita un plano para verse en 3D; si no lo cumple, se ve en 2D.
 
 *Documentación:* `docs/guia-mapas.md`.
 

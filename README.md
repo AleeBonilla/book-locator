@@ -7,7 +7,7 @@ Localizador de libros de la Biblioteca José Figueres Ferrer (Tecnológico de Co
 | Carpeta | Contenido |
 |---|---|
 | `apps/api` | API en Express 5 + TypeScript. Referencia: [`docs/api.md`](docs/api.md). |
-| `apps/web` | Web en React + Vite: búsqueda pública (`/`), acceso (`/acceso`) y panel (`/admin`). |
+| `apps/web` | Web en React + Vite: búsqueda pública (`/`, con el plano en 3D con three.js y el 2D de respaldo), acceso (`/acceso`) y panel (`/admin`). |
 | `packages/classification` | Paquete `@bjff/classification`: normaliza y ordena códigos ([`docs/normalization.md`](docs/normalization.md)). Lo usan la API y la web. |
 | `database` | Migraciones de PostgreSQL, que `docker-compose.yaml` aplica al crear la base. |
 | `docker` | Configuración de nginx para la imagen de producción de la web ([`Dockerfile`](Dockerfile)). |
@@ -38,10 +38,12 @@ La web llama a la API en `/api` y Vite reenvía esas peticiones a `localhost:300
 
 En desarrollo, la API y la web usan el código fuente de `@bjff/classification` (condición `source` en sus `package.json` y `vite.config.ts`): un cambio en el paquete se ve sin recompilarlo. La compilación de producción usa su `dist/`.
 
+La búsqueda pública muestra el plano en 3D si se puede (decisión [0009](docs/decisions/0009-plano-en-3d.md)). `VITE_VISTA_3D=off`, al correr `pnpm build` o `pnpm dev:web`, la deja siempre en 2D; `?vista=2d` en la dirección abre el 2D.
+
 ## Pruebas y compilación
 
 ```sh
-pnpm test                        # paquete y API (la API necesita la base levantada)
+pnpm test                        # paquete, API y web (la API necesita la base levantada)
 pnpm --filter bjff-book-locator-web lint
 pnpm build                       # paquete, API (apps/api/dist) y web (apps/web/dist)
 ```

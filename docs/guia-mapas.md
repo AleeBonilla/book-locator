@@ -52,7 +52,7 @@ Si después de recibir la hoja alguien cambia la estructura en la aplicación (a
 - **Con relleno** (aunque sea blanco), porque la aplicación colorea el relleno para resaltar.
 - **Por encima** de las imágenes de fondo. Si queda tapada, el resaltado no se ve.
 - **De un tamaño razonable.** Como referencia, en el plano de ejemplo, de 1 022 px de ancho, cada mueble mide unos 25 × 15 px. No las hagas más chicas.
-- Se puede etiquetar un grupo en lugar de una figura, pero es preferible etiquetar la figura misma.
+- Se puede etiquetar un grupo en lugar de una figura, pero es preferible etiquetar la figura misma. Un plano con un grupo etiquetado se ve bien en 2D, pero no se puede mostrar en 3D (sección 8).
 
 **Archivo**
 
@@ -125,3 +125,17 @@ Reglas:
 | El archivo no es un XML válido | El archivo está dañado o incompleto | Exportá de nuevo; no lo edites a mano |
 | Falta `viewBox` | La herramienta no lo escribió | Volvé a exportar con las opciones de la sección 6 |
 | Archivo demasiado grande | Supera los 5 MB | Reducí o comprimí las imágenes de fondo |
+
+## 8. Planos que se pueden ver en 3D
+
+La página de búsqueda muestra la sala en 3D, levantando del piso las figuras del plano. Para eso lee el plano y deshace la perspectiva isométrica; no hay que dibujar nada más ni subir otro archivo. Si el plano no cumple lo siguiente, **sigue funcionando igual, pero solo en 2D**: el plano se publica igual. Basta con que una sola figura no cumpla para que todo el plano se vea en 2D.
+
+- **Dibujá en isométrica.** Los bordes de cada mueble van a **30° y 150°** respecto de la horizontal (los de siempre en una isométrica), no verticales ni en otro ángulo. Se tolera una desviación de unos 2°.
+- **Cada figura etiquetada es un `path` o un `polygon` cerrado de cuatro esquinas.** Un rectángulo (`rect`), un círculo, una forma con curvas o con más de cuatro puntos no sirve. En un `path`, solo líneas rectas: Figma e Inkscape lo exportan así cuando la figura es un polígono.
+- **Sin `transform`**, ni en la figura ni en los grupos que la contienen. Si tu herramienta exporta capas con `transform`, aplanalas o aplicá la posición a la figura antes de exportar.
+- **Etiquetá los muebles, no lo que los rodea.** Una figura etiquetada no puede estar dibujada alrededor de otras figuras etiquetadas: por ejemplo, `loc-6-1` (toda la cara) junto con `loc-6-1-10` (un mueble de esa cara). Para 3D, etiquetá las unidades, no una cara o una fila completas. Esto matiza lo de la sección 4 sobre etiquetar un grupo: es válido para publicar, pero no se ve en 3D.
+- **Cada código, una sola vez** (como en la sección 5).
+
+El fondo del plano (imagen o render) no se usa en 3D: el piso se dibuja liso.
+
+Los muebles se dibujan todos con la misma altura, porque el plano no trae alturas. Las paredes, los vidrios y el mobiliario que se ven en la sala general no salen del plano: están modelados aparte para esa sala, y otro plano muestra solo sus muebles.

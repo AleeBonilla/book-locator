@@ -1,6 +1,6 @@
 # Requerimientos del sistema
 
-Requerimientos de BJFF Book Locator reconstruidos a partir del sistema construido: el código de `apps/` y `packages/`, el esquema de `database/`, las [historias de usuario](../HISTORIAS-DE-USUARIO.md) (HU), la [referencia de la API](api.md) y las [decisiones](decisions/). Describen lo que el sistema hace hoy (octubre de 2026), no un plan.
+Requerimientos de BJFF Book Locator reconstruidos a partir del sistema construido: el código de `apps/` y `packages/`, el esquema de `database/`, las [historias de usuario](../HISTORIAS-DE-USUARIO.md) (HU), la [referencia de la API](api.md) y las [decisiones](decisions/). Describen lo que el sistema hace hoy (noviembre de 2026), no un plan.
 
 Cada requerimiento lleva un identificador (`RF-` funcional, `RNF-` no funcional, `RT-` restricción técnica) y su trazabilidad: la historia que lo origina y dónde se implementa.
 
@@ -25,9 +25,14 @@ Cada requerimiento lleva un identificador (`RF-` funcional, `RNF-` no funcional,
 | RF-04 | Indicar el anaquel, contando desde arriba, cuando hay rangos por anaquel, y los dos anaqueles si sus rangos se superponen. | 2 | `path` y `below_highlight` de `GET /search`, `components/SearchResults.tsx` |
 | RF-05 | Si el código cae entre dos rangos, señalar las ubicaciones vecinas: la que termina antes y la que empieza después. | 3 | `relation: before \| after` ([decisión 0001 §2](decisions/0001-ubicaciones-y-mapas.md)) |
 | RF-06 | Explicar por qué un código no se puede interpretar, con un ejemplo de cómo escribirlo. | 4 | Respuesta **422** de `GET /search` |
-| RF-07 | Acercar, alejar y desplazar el plano con mouse, gestos táctiles, teclado y botones, y acercarlo solo al resultado. | 5 | `components/MapCanvas.tsx` |
+| RF-07 | Acercar, alejar y desplazar el plano (y girarlo, en 3D) con mouse, gestos táctiles, teclado y botones, y acercarlo solo al resultado. | 5 | `components/MapCanvas.tsx` (2D), `components/Map3D.tsx` (3D) |
 | RF-08 | Guardar la búsqueda en la dirección (`?codigo=…`), para recargarla o compartirla. | 1 | `pages/SearchPage.tsx` |
 | RF-09 | Responder «no está disponible» cuando no hay ningún esquema en uso. | 13 | Respuesta **503** de `GET /search` |
+| RF-27 | Mostrar la sala en 3D, construida con el mismo plano SVG: cada mueble con sus anaqueles, y marcados el mueble encontrado, el anaquel buscado y, si el código cae en un hueco, los muebles vecinos. | 18 | `components/Map3D.tsx`, `lib/plan-geometry.ts`, [decisión 0009](decisions/0009-plano-en-3d.md) |
+| RF-28 | Informar cuántas ubicaciones hijas tiene cada figura dibujada del plano, para saber cuántos anaqueles dibujar. | 18 | `GET /search/structure` |
+| RF-29 | Mostrar en el panel de resultados el mueble en 3D con el anaquel marcado, contando desde arriba; si el 3D no arranca, el diagrama plano. | 18 | `components/ShelfUnit3D.tsx`, `components/SearchResults.tsx` |
+| RF-30 | En la sala general, dibujar sus paredes y mobiliario y mostrar el camino desde la entrada hasta el mueble encontrado, calculado con los estantes y el mobiliario como obstáculos. | 18, 19 | `lib/room-sala-general.ts`, `lib/route.ts` |
+| RF-31 | Mostrar el plano 2D cuando el 3D no se puede usar (el plano no se puede convertir, el navegador no ofrece WebGL2 o se pierde su contexto, o el lector usa colores forzados) y cuando el lector lo elige (`?vista=2d` o el botón 2D/3D). Se puede apagar el 3D al compilar la web con `VITE_VISTA_3D=off`. | 20 | `pages/SearchPage.tsx`, `lib/plan-geometry.ts` |
 
 ### Autenticación
 
@@ -80,7 +85,7 @@ Cada requerimiento lleva un identificador (`RF-` funcional, `RNF-` no funcional,
 | ID | Requerimiento | Implementación |
 |---|---|---|
 | RNF-08 | Una búsqueda responde en milisegundos: PostgreSQL compara claves binarias con índices, y la API guarda en memoria el esquema en uso. | Migración 005, [decisión 0007](decisions/0007-busqueda-publica.md) |
-| RNF-09 | El navegador no vuelve a descargar lo que no cambió: el plano lleva `ETag` y los archivos de la web llevan un hash en el nombre. | `GET /search/map`, [`docker/nginx.conf`](../docker/nginx.conf) |
+| RNF-09 | El navegador no vuelve a descargar lo que no cambió: el plano y la estructura llevan `ETag` y los archivos de la web llevan un hash en el nombre. La librería del 3D es un archivo aparte, que solo se pide si el 3D se puede usar. | `GET /search/map`, `GET /search/structure`, [`docker/nginx.conf`](../docker/nginx.conf), `pages/SearchPage.tsx` |
 | RNF-10 | Límites de entrada: hasta 10 000 ubicaciones y 12 niveles por alta en lote, y planos de hasta 5 MB. | `locations/routes.ts`, `maps/inspect-svg.ts` |
 
 Las mediciones están en el [informe de alojamiento](informe-alojamiento.md#7-mediciones).
@@ -89,17 +94,17 @@ Las mediciones están en el [informe de alojamiento](informe-alojamiento.md#7-me
 
 | ID | Requerimiento | Implementación |
 |---|---|---|
-| RNF-11 | Funciona en navegadores modernos: Chrome y Edge 111+, Firefox 114+, Safari 16.4+ (iOS 16.4+). | Objetivo por defecto de Vite 8 (`baseline-widely-available`) |
-| RNF-12 | Se adapta al celular: el plano queda arriba y el resultado en una hoja inferior. | HU 5, `pages/SearchPage.css` |
+| RNF-11 | Funciona en navegadores modernos: Chrome y Edge 111+, Firefox 114+, Safari 16.4+ (iOS 16.4+). La vista 3D necesita WebGL2; sin él, la página muestra el plano 2D. | Objetivo por defecto de Vite 8 (`baseline-widely-available`), `pages/SearchPage.tsx` |
+| RNF-12 | Se adapta al celular (menos de 720 px): el plano queda arriba y la respuesta debajo, sin taparlo, en el 2D y en el 3D. | HU 5, `pages/SearchPage.css` |
 | RNF-13 | La interfaz está en español y no usa terminología interna ante los lectores. | HU 1 |
-| RNF-14 | La web no depende de servicios de terceros en el navegador: las fuentes y las imágenes se sirven desde el propio sistema. | `@fontsource-variable/roboto-flex`, `apps/web/src/assets` |
+| RNF-14 | La web no depende de servicios de terceros en el navegador: las fuentes, las imágenes y la librería del 3D (three.js) se compilan con la web y se sirven desde el propio sistema; no se carga nada desde una CDN. | `@fontsource-variable/roboto-flex`, `three`, `apps/web/src/assets` |
 
 ### Mantenibilidad y portabilidad
 
 | ID | Requerimiento | Implementación |
 |---|---|---|
 | RNF-15 | El código está tipado de punta a punta (TypeScript) y las reglas de los códigos viven en un solo paquete, compartido por la API y la web. | `packages/classification` |
-| RNF-16 | Hay pruebas automáticas del paquete y de la API: 113 casos en 12 archivos, que corren contra una base PostgreSQL real. | `pnpm test` |
+| RNF-16 | Hay pruebas automáticas del paquete, de la API y de la web: 247 casos en 16 archivos (95 en 2 del paquete, 129 en 10 de la API y 23 en 4 de la web). Las de la API corren contra una base PostgreSQL real; las de la web cubren la geometría del plano, el camino y la sala, no los componentes de la escena. | `pnpm test` |
 | RNF-17 | Las decisiones de diseño quedan documentadas, y los cambios a la base van en migraciones numeradas que no se editan. | `docs/decisions/`, `database/NNN-*.sql` |
 | RNF-18 | El sistema se instala en cualquier servidor con Docker, o en servicios gratuitos, con el mismo código. | [`instalacion-docker.md`](instalacion-docker.md), [`despliegue.md`](despliegue.md) |
 
