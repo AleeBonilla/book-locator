@@ -1,5 +1,11 @@
+import type { ReactNode } from 'react';
 import type { PathStep, SearchResponse, SearchResult } from '../lib/api-types.ts';
 import { ShelfDiagram } from './ShelfDiagram.tsx';
+
+// Dibujo del mueble con los anaqueles marcados: el plano plano por defecto o,
+// en la vista 3D, el mueble en 3D.
+export type ShelfDiagramProps = { positions: number[]; total: number; tone: 'encontrado' | 'vecino' };
+export type ShelfDiagramComponent = (props: ShelfDiagramProps) => ReactNode;
 
 // La búsqueda pública no muestra la estructura interna (filas, caras,
 // códigos, rangos): señala el mueble en el plano y, si hay rangos cargados por
@@ -28,7 +34,7 @@ function byFigure(results: SearchResult[]): SearchResult[][] {
   return [...groups.values()];
 }
 
-function Shelves({ results, tone }: { results: SearchResult[]; tone: 'encontrado' | 'vecino' }) {
+function Shelves({ results, tone, Diagram }: { results: SearchResult[]; tone: 'encontrado' | 'vecino'; Diagram: ShelfDiagramComponent }) {
   const shelves = results.map(shelfOf).filter((step): step is PathStep => step !== undefined);
   if (shelves.length === 0) return null;
   const positions = [...new Set(shelves.map((step) => step.position))].sort((a, b) => a - b);
@@ -36,7 +42,7 @@ function Shelves({ results, tone }: { results: SearchResult[]; tone: 'encontrado
   const total = shelves[0].siblings;
   return (
     <div className={`anaquel anaquel-${tone}`}>
-      <ShelfDiagram positions={positions} total={total} />
+      <Diagram positions={positions} total={total} tone={tone} />
       <p>
         <strong>
           {capitalizar(lista(positions.map(ordinal)))} {level}
@@ -47,7 +53,12 @@ function Shelves({ results, tone }: { results: SearchResult[]; tone: 'encontrado
   );
 }
 
-export function SearchResults({ response }: { response: SearchResponse }) {
+export interface SearchResultsProps {
+  response: SearchResponse;
+  Diagram?: ShelfDiagramComponent;
+}
+
+export function SearchResults({ response, Diagram = ShelfDiagram }: SearchResultsProps) {
   const containing = response.results.filter((result) => result.relation === 'contains');
 
   if (containing.length > 0) {
@@ -60,7 +71,7 @@ export function SearchResults({ response }: { response: SearchResponse }) {
             ? 'Está en el mueble marcado en el plano.'
             : `Puede estar en cualquiera de los ${groups.length} muebles marcados en el plano.`}
         </p>
-        {groups.length === 1 && <Shelves results={groups[0]} tone="encontrado" />}
+        {groups.length === 1 && <Shelves results={groups[0]} tone="encontrado" Diagram={Diagram} />}
         {groups.length === 1 && groups[0].length > 1 && (
           <p className="resultado-nota">Puede estar en cualquiera de los dos: revise ambos.</p>
         )}
@@ -82,7 +93,7 @@ export function SearchResults({ response }: { response: SearchResponse }) {
             ? 'Por el orden de la colección, debería estar en el mueble marcado en el plano, entre estos anaqueles.'
             : 'Por el orden de la colección, debería estar junto al mueble marcado en el plano.'}
       </p>
-      {groups.length === 1 && <Shelves results={groups[0]} tone="vecino" />}
+      {groups.length === 1 && <Shelves results={groups[0]} tone="vecino" Diagram={Diagram} />}
     </section>
   );
 }

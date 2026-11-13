@@ -1,0 +1,25 @@
+/* Mueble en 3D del panel de resultados. */
+.mueble-3d {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: 170px;
+}
+
+.mueble-3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* El deslizamiento vertical sigue desplazando el panel; el horizontal gira. */
+  touch-action: pan-y;
+}
+
+/* Con el mueble en 3D, el texto va debajo y no al lado. */
+.anaquel:has(.mueble-3d) {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 719px) {
+  .mueble-3d {
+    height: 120px;
+  }
+}
