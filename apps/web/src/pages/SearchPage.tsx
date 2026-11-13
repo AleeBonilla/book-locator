@@ -4,6 +4,7 @@ import { MapCanvas, type Insets, type MapHighlight } from '../components/MapCanv
 import { SearchResults } from '../components/SearchResults.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
 import { ApiError, type SearchResponse } from '../lib/api-types.ts';
+import { flatPlanSvg } from '../lib/plan-2d.ts';
 import { planGeometry } from '../lib/plan-geometry.ts';
 import { fetchMap, fetchStructure, search } from '../lib/search.ts';
 import { sanitizeMap } from '../lib/sanitize-map.ts';
@@ -73,6 +74,10 @@ export function SearchPage() {
   }, [load3D, modules, structure]);
 
   const footprints = useMemo(() => (map.status === 'ready' ? planGeometry(map.svg) : null), [map]);
+  // El plano 2D usa los colores y el mobiliario de la vista 3D cuando el plano
+  // se pudo convertir; si no (o con el 3D apagado), queda el dibujo original.
+  // Pasa por sanitizeMap como todo lo que se inserta en la página.
+  const flatSvg = useMemo(() => (offered && footprints ? sanitizeMap(flatPlanSvg(footprints)) : null), [offered, footprints]);
   const can3D = offered && footprints !== null && !broken;
   const view3D = can3D && !want2D && modules && structure && footprints ? { Map3D: modules[0].Map3D, ShelfUnit3D: modules[1].ShelfUnit3D, footprints, structure } : null;
   const is3D = view3D !== null;
@@ -229,7 +234,7 @@ export function SearchPage() {
                 {viewSwitch}
               </view3D.Map3D>
             ) : (
-              <MapCanvas svg={map.svg} highlights={highlights} getInsets={measureInsets} focusKey={focusKey}>
+              <MapCanvas svg={flatSvg ?? map.svg} highlights={highlights} getInsets={measureInsets} focusKey={focusKey}>
                 {viewSwitch}
               </MapCanvas>
             ))}

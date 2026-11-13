@@ -110,7 +110,9 @@ export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick,
   const clamp = useCallback((next: Box): Box => {
     const c = content.current;
     const ratio = next.h / next.w;
-    const w = Math.min(Math.max(next.w, c.w / MAX_ZOOM), c.w / MIN_ZOOM);
+    // El tope al alejarse cuenta también el alto: un plano más alto que ancho
+    // tiene que caber entero junto al panel.
+    const w = Math.min(Math.max(next.w, c.w / MAX_ZOOM), Math.max(c.w, c.h / ratio) / MIN_ZOOM);
     const h = w * ratio;
     const cx = Math.min(Math.max(next.x + next.w / 2, c.x), c.x + c.w);
     const cy = Math.min(Math.max(next.y + next.h / 2, c.y), c.y + c.h);
@@ -213,6 +215,10 @@ export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick,
     const root = host.current?.querySelector('svg') ?? null;
     svgEl.current = root;
     if (!root) return;
+    // El zoom reescribe el viewBox: se guarda el original, porque en desarrollo
+    // React corre este efecto dos veces y la segunda leería el ya modificado.
+    if (root.dataset.viewbox) root.setAttribute('viewBox', root.dataset.viewbox);
+    else root.dataset.viewbox = root.getAttribute('viewBox') ?? '';
     const box = root.viewBox.baseVal;
     content.current =
       box && box.width > 0
@@ -222,7 +228,8 @@ export function MapCanvas({ svg, highlights, getInsets, focusKey, onFigureClick,
     root.removeAttribute('height');
     root.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     root.setAttribute('aria-hidden', 'true');
-    overview.current = boxOf(root, [...root.querySelectorAll<SVGGraphicsElement>('[id^="loc-"]')]);
+    // El plano generado (plan-2d) trae la sala entera: se encuadra completo.
+    overview.current = root.hasAttribute('data-sala') ? null : boxOf(root, [...root.querySelectorAll<SVGGraphicsElement>('[id^="loc-"]')]);
     fitAll(false);
   }, [svg, fitAll]);
 

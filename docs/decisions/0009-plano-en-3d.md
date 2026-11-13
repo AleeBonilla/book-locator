@@ -20,6 +20,8 @@ El plano 2D sigue existiendo, de dos formas:
 - **Respaldo**, cuando el 3D no se puede usar: el plano no se puede convertir (sección siguiente), el navegador no ofrece WebGL2 (o falla al iniciarlo, o el contexto se pierde después), o el lector usa colores forzados del sistema (`forced-colors: active`).
 - **Elección del lector**: `?vista=2d` en la dirección, con un botón que alterna entre `2D` y `3D`. La dirección conserva el código buscado.
 
+Cuando el plano se pudo convertir, el 2D no muestra el dibujo original sino la misma sala vista desde arriba, generada con los mismos datos y colores que el 3D (`apps/web/src/lib/plan-2d.ts`), para que las dos vistas se reconozcan como el mismo lugar. El camino no se dibuja en 2D. Con el plano sin convertir, o con el 3D apagado, queda el dibujo original.
+
 La vista 3D no cambia la regla de la 0001: no hay un segundo dibujo ni cambios en la base de datos. El 3D sale del mismo SVG de `schemes.map_svg`, más el número de anaqueles de cada figura (ver más abajo).
 
 En el 3D, cada mueble se dibuja con sus anaqueles; el mueble encontrado se marca en rojo y, dentro de él, el anaquel buscado (los vecinos de un hueco, en turquesa, igual que en el 2D). El panel de resultados dibuja también ese mueble en 3D, con los anaqueles marcados, en lugar del diagrama plano; si falla, vuelve al diagrama plano.
