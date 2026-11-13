@@ -20,7 +20,9 @@ El plano 2D sigue existiendo, de dos formas:
 - **Respaldo**, cuando el 3D no se puede usar: el plano no se puede convertir (sección siguiente), el navegador no ofrece WebGL2 (o falla al iniciarlo, o el contexto se pierde después), o el lector usa colores forzados del sistema (`forced-colors: active`).
 - **Elección del lector**: `?vista=2d` en la dirección, con un botón que alterna entre `2D` y `3D`. La dirección conserva el código buscado.
 
-Cuando el plano se pudo convertir, el 2D no muestra el dibujo original sino la misma sala vista desde arriba, generada con los mismos datos y colores que el 3D (`apps/web/src/lib/plan-2d.ts`), para que las dos vistas se reconozcan como el mismo lugar. El camino no se dibuja en 2D. Con el plano sin convertir, o con el 3D apagado, queda el dibujo original.
+La vista 2D que elige el lector es la misma escena sin perspectiva: una cámara de campo muy angosto desde lejos, que se ve como el plano isométrico. Se arrastra para desplazarla y se gira de a cuartos de vuelta, para ver la sala desde sus cuatro ángulos. Muestra los anaqueles, la marca y el camino; no tiene el recorrido, que necesita la cámara en perspectiva. Se probó antes una vista desde arriba dibujada en SVG, pero desde arriba no se distingue el anaquel ni se sigue bien el camino.
+
+Esa vista desde arriba (`apps/web/src/lib/plan-2d.ts`, con los mismos datos y colores) queda como respaldo cuando la escena no arranca. Con el plano sin convertir, o con el 3D apagado, queda el dibujo original.
 
 La vista 3D no cambia la regla de la 0001: no hay un segundo dibujo ni cambios en la base de datos. El 3D sale del mismo SVG de `schemes.map_svg`, más el número de anaqueles de cada figura (ver más abajo).
 
@@ -65,7 +67,7 @@ En el 3D no se usa la imagen de fondo del plano. Esa imagen ya trae estantes dib
 
 ### three.js se carga aparte, y solo si el 3D se puede usar
 
-three.js es una dependencia grande y solo la usa esta vista. La página lo importa de forma dinámica (`import()`), así que Vite lo separa en su propio archivo con hash, y solo lo pide si el 3D se ofrece y el lector no eligió `?vista=2d`. El resto de la web, incluido el panel de administración, no lo descarga. Todo sale del propio sistema: no hay CDN.
+three.js es una dependencia grande y solo la usa esta vista. La página lo importa de forma dinámica (`import()`), así que Vite lo separa en su propio archivo con hash, y solo lo pide si el 3D se ofrece (las dos vistas del lector, 3D y 2D, usan la escena). El resto de la web, incluido el panel de administración, no lo descarga. Todo sale del propio sistema: no hay CDN.
 
 Dos interruptores lo apagan:
 

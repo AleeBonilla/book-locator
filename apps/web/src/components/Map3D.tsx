@@ -18,6 +18,9 @@ interface Props {
   focusKey: number;
   // No se pudo iniciar WebGL o se perdió el contexto: la página muestra el 2D.
   onFallback: () => void;
+  // Vista 2D: la misma sala sin perspectiva, como el plano isométrico, que se
+  // arrastra para desplazarla y se gira de a cuartos de vuelta.
+  flat?: boolean;
   // Botones extra al final de los controles (el cambio 2D/3D).
   children?: ReactNode;
 }
@@ -105,7 +108,7 @@ interface SceneApi {
 // Plano en 3D: los muebles del plano levantados, la sala modelada a mano y el
 // camino desde la entrada. Se dibuja solo cuando algo cambia (controles,
 // tamaño, animación), no en un ciclo permanente.
-export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey, onFallback, children }: Props) {
+export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey, onFallback, flat = false, children }: Props) {
   const wrapper = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<SceneApi | null>(null);
@@ -367,11 +370,24 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       if (routeEnd) routeEnd.visible = !hidden(routeEnd);
     };
 
-    const camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
+    // Vista 2D: un campo de visión muy angosto desde lejos casi no tiene
+    // perspectiva, y se ve como el plano isométrico. Las distancias crecen en
+    // la misma proporción para que todo se vea del mismo tamaño.
+    const fov = flat ? 4 : FOV;
+    const reach = Math.tan((FOV * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360);
+    const closest = MIN_DISTANCE * reach;
+    const farthest = MAX_DISTANCE * reach;
+    const camera = new THREE.PerspectiveCamera(fov, 1, flat ? 300 : 5, 6000 * reach);
     const controls = new OrbitControls(camera, canvas);
     controls.maxPolarAngle = 1.45;
-    controls.minDistance = MIN_DISTANCE;
-    controls.maxDistance = MAX_DISTANCE;
+    controls.minDistance = closest;
+    controls.maxDistance = farthest;
+    if (flat) {
+      // Como en un plano: arrastrar desplaza; se gira con el botón.
+      controls.enableRotate = false;
+      controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    }
     controls.zoomToCursor = true;
     // El arrastre derecho mueve por el piso, no hacia arriba.
     controls.screenSpacePanning = false;
@@ -484,7 +500,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       clampTarget(to.target, to.position);
       // La distancia queda dentro de los límites de los controles.
       const offset = to.position.clone().sub(to.target);
-      const distance = Math.min(Math.max(offset.length(), MIN_DISTANCE), MAX_DISTANCE);
+      const distance = Math.min(Math.max(offset.length(), closest), farthest);
       to.position.copy(to.target).addScaledVector(offset.normalize(), distance);
       if (animate && !reduced.matches) {
         move = { from: { target: controls.target.clone(), position: camera.position.clone(), ...center }, to, start: performance.now() };
@@ -513,15 +529,15 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
 
     // Vista que mete la caja (en el piso, con el alto de los muebles) en la
     // zona libre: se acerca la cámara hasta que todas sus esquinas caben.
-    const probe = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
+    const probe = new THREE.PerspectiveCamera(fov, 1, flat ? 300 : 5, 6000 * reach);
     const fit = (box: Rect, minDistance: number) => {
       const { w, h, freeW, freeH, fx, fy } = freeArea();
       const target = new THREE.Vector3(box.x + box.w / 2, 0, box.z + box.d / 2);
       const corners = [0, 1].flatMap((i) => [0, 1].flatMap((j) => [0, ALTO].map((y) => new THREE.Vector3(box.x + i * box.w, y, box.z + j * box.d))));
       probe.aspect = w / h;
       probe.updateProjectionMatrix();
-      let lo = MIN_DISTANCE;
-      let hi = MAX_DISTANCE;
+      let lo = closest;
+      let hi = farthest;
       for (let i = 0; i < 24; i++) {
         const distance = (lo + hi) / 2;
         probe.position.copy(target).addScaledVector(ISO, distance);
@@ -653,12 +669,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
           const z = Math.min(...zs);
           // Con varios muebles marcados, el encuadre incluye a todos, no solo el camino.
           const routeBox = pad({ x, z, w: Math.max(...xs) - x, d: Math.max(...zs) - z }, 30);
-          goTo(fit(resultBox ? boundsOf([routeBox, pad(resultBox, 15)]) : routeBox, MIN_DISTANCE), animate);
+          goTo(fit(resultBox ? boundsOf([routeBox, pad(resultBox, 15)]) : routeBox, closest), animate);
         } else if (view === 'resultado' && resultBox) {
           // El mueble con un poco de entorno, lo bastante cerca para leer los anaqueles.
-          goTo(fit(pad(resultBox, 15), 110), animate);
+          goTo(fit(pad(resultBox, 15), 110 * reach), animate);
         } else {
-          goTo(fit(floor, MIN_DISTANCE), animate);
+          goTo(fit(floor, closest), animate);
         }
       },
 
@@ -683,7 +699,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
 
       // Mueve la vista por el piso: derecha y adelante, en múltiplos de píxeles.
       panBy(right, forward) {
-        const unitsPerPixel = (2 * camera.position.distanceTo(controls.target) * Math.tan((FOV * Math.PI) / 360)) / el.clientHeight;
+        const unitsPerPixel = (2 * camera.position.distanceTo(controls.target) * Math.tan((fov * Math.PI) / 360)) / el.clientHeight;
         const ahead = controls.target.clone().sub(camera.position).setY(0).normalize();
         const side = new THREE.Vector3(-ahead.z, 0, ahead.x);
         const delta = side.multiplyScalar(right * unitsPerPixel).addScaledVector(ahead, forward * unitsPerPixel);
@@ -736,12 +752,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       renderer.dispose();
       canvas.remove();
     };
-  }, [footprints, shelfCounts, matches, floor]);
+  }, [footprints, shelfCounts, matches, floor, flat]);
 
   // Cambiar el resultado solo repinta instancias y mueve los halos.
   useEffect(() => {
     scene.current?.mark(highlights, route);
-  }, [highlights, route, footprints, shelfCounts, matches, floor]);
+  }, [highlights, route, footprints, shelfCounts, matches, floor, flat]);
 
   // Con cada búsqueda se encuadra el camino, o el mueble si no hay camino.
   const lastFocus = useRef<number | null>(null);
@@ -757,13 +773,15 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     const api = scene.current;
     if (!api) return;
     const step = 60;
+    // En 2D se gira de a cuartos de vuelta, para quedar siempre en un ángulo del plano.
+    const turn = flat ? Math.PI / 2 : Math.PI / 12;
     const actions: Record<string, () => void> = {
       '+': () => api.zoomBy(1.4),
       '=': () => api.zoomBy(1.4),
       '-': () => api.zoomBy(1 / 1.4),
       '0': () => api.frame('todo', true),
-      ArrowLeft: () => (event.shiftKey ? api.rotateBy(Math.PI / 12) : api.panBy(-step, 0)),
-      ArrowRight: () => (event.shiftKey ? api.rotateBy(-Math.PI / 12) : api.panBy(step, 0)),
+      ArrowLeft: () => (event.shiftKey ? api.rotateBy(turn) : api.panBy(-step, 0)),
+      ArrowRight: () => (event.shiftKey ? api.rotateBy(-turn) : api.panBy(step, 0)),
       ArrowUp: () => api.panBy(0, step),
       ArrowDown: () => api.panBy(0, -step),
     };
@@ -816,7 +834,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             <span className="corto">Camino</span>
           </button>
         )}
-        {route && (
+        {flat && (
+          <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Girar el plano" onClick={() => scene.current?.rotateBy(Math.PI / 2)}>
+            Girar
+          </button>
+        )}
+        {route && !flat && (
           <button type="button" className="lienzo-boton lienzo-boton-texto" aria-label="Recorrido desde la entrada" onClick={() => scene.current?.tour()}>
             <span className="largo">Recorrido</span>
             <span className="corto">Recorrer</span>
