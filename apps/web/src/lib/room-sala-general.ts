@@ -130,9 +130,17 @@ bloque(8, 16, 8, 658, 8, 408, EXHIBIDOR);
 // Columna entre las dos zonas, con sus gabinetes de madera y dos reposeras.
 bloque(12, 62, 12, 606, 31, 292, 0xc9c935);
 for (const z of [279, 305]) bloque(12, 46, 14, 606, 23, z, 0x9a5a2c);
+// Las reposeras son bloques macizos con el lomo ondulado: una loma alta del
+// lado de la columna, un hueco para sentarse y una loma más baja para las
+// rodillas. La sala solo tiene cajas, así que la onda se arma con rebanadas.
 for (const x of [600, 612]) {
-  bloque(9, 7, 24, x, 3.5, 258, 0xd9c199);
-  bloque(9, 15, 7, x, 7.5, 267, 0xd9c199);
+  // Rebanadas finas (medio paso cada una) para que el lomo se vea liso y no en escalones.
+  const REBANADAS = 52;
+  for (let i = 0; i < REBANADAS; i++) {
+    const t = (i + 0.5) / REBANADAS; // 0 = junto a la columna, 1 = los pies
+    const alto = 5 + 11 * Math.exp(-(((t - 0.12) / 0.16) ** 2)) + 6 * Math.exp(-(((t - 0.68) / 0.14) ** 2));
+    bloque(9, alto, 0.5, x, alto / 2, 269.75 - 0.5 * i, 0xd9c199);
+  }
 }
 
 // Entrada: recinto de vidrio del lado de la pared, junto a la columna. Su puerta
