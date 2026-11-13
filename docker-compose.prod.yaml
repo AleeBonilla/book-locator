@@ -76,6 +76,8 @@ services:
     build:
       context: .
       target: web
+      args:
+        VITE_VISTA_3D: ${VITE_VISTA_3D:-}
     image: bjff-book-locator-web
     restart: unless-stopped
     logging: *logging

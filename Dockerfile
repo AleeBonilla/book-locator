@@ -30,6 +30,9 @@ RUN pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild argon2 esbui
 
 COPY packages/ packages/
 COPY apps/ apps/
+# Vite lee VITE_VISTA_3D al compilar: con `off` la web sale sin la vista 3D.
+ARG VITE_VISTA_3D
+ENV VITE_VISTA_3D=$VITE_VISTA_3D
 RUN pnpm build
 
 # --- api-deps: solo las dependencias de producción de la API ----------------
