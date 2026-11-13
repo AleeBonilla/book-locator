@@ -11,7 +11,9 @@ export interface RoomBox {
   w: number; h: number; d: number; // tamaño en x, alto, tamaño en z
   color: number; // 0xRRGGBB
   opacity?: number; // vidrio; sin valor = sólido
-  shape?: 'sphere'; // sin valor = caja
+  // Sin valor = caja. 'reposera': bloque con el lomo en onda, que ocupa la
+  // caja indicada, con el respaldo (lo más alto) hacia +z.
+  shape?: 'sphere' | 'reposera';
   walkable?: true; // no bloquea el paso: alfombra, losa, lo que queda sobre la cabeza
 }
 
@@ -130,18 +132,8 @@ bloque(8, 16, 8, 658, 8, 408, EXHIBIDOR);
 // Columna entre las dos zonas, con sus gabinetes de madera y dos reposeras.
 bloque(12, 62, 12, 606, 31, 292, 0xc9c935);
 for (const z of [279, 305]) bloque(12, 46, 14, 606, 23, z, 0x9a5a2c);
-// Las reposeras son bloques macizos con el lomo ondulado: una loma alta del
-// lado de la columna, un hueco para sentarse y una loma más baja para las
-// rodillas. La sala solo tiene cajas, así que la onda se arma con rebanadas.
-for (const x of [600, 612]) {
-  // Rebanadas finas (medio paso cada una) para que el lomo se vea liso y no en escalones.
-  const REBANADAS = 52;
-  for (let i = 0; i < REBANADAS; i++) {
-    const t = (i + 0.5) / REBANADAS; // 0 = junto a la columna, 1 = los pies
-    const alto = 5 + 11 * Math.exp(-(((t - 0.12) / 0.16) ** 2)) + 6 * Math.exp(-(((t - 0.68) / 0.14) ** 2));
-    bloque(9, alto, 0.5, x, alto / 2, 269.75 - 0.5 * i, 0xd9c199);
-  }
-}
+// Las dos reposeras, lado a lado, con el respaldo contra la columna.
+for (const x of [599.5, 612.5]) boxes.push({ x, y: 8.5, z: 254, w: 12, h: 17, d: 32, color: 0xd9c199, shape: 'reposera' });
 
 // Entrada: recinto de vidrio del lado de la pared, junto a la columna. Su puerta
 // da al pasillo entre las dos zonas; el vidrio da la vuelta hacia las revistas.

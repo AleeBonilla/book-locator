@@ -64,6 +64,22 @@ const CHASE_UP = 190;
 // (1, 1, 1): el punto de vista desde el que se dibujó el plano isométrico.
 const ISO = new THREE.Vector3(1, 1, 1).normalize();
 
+// Reposera de la sala, de perfil: respaldo alto y redondeado, el hueco del
+// asiento, una loma más baja para las rodillas y la punta que baja a los pies.
+// Cabe en un cubo de lado 1, con el respaldo hacia +z.
+function loungerGeometry(): THREE.BufferGeometry {
+  // (a lo largo, alto), de 0 a 1.
+  const back: [number, number][] = [[0.04, 0.93], [0.13, 1], [0.23, 0.92], [0.34, 0.66], [0.46, 0.43], [0.57, 0.47], [0.68, 0.61], [0.78, 0.63], [0.89, 0.5], [0.97, 0.3], [1, 0.12]];
+  const profile = new THREE.Shape();
+  profile.moveTo(-0.5, -0.5);
+  profile.lineTo(-0.5, 0.28);
+  profile.splineThru(back.map(([t, y]) => new THREE.Vector2(t - 0.5, y - 0.5)));
+  profile.lineTo(0.5, -0.5);
+  const geometry = new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false, curveSegments: 14 });
+  // El perfil queda a lo largo de z (respaldo en +z) y el ancho en x.
+  return geometry.translate(0, 0, -0.5).rotateY(Math.PI / 2);
+}
+
 function boundsOf(rects: Rect[]): Rect {
   const x0 = Math.min(...rects.map((r) => r.x));
   const z0 = Math.min(...rects.map((r) => r.z));
@@ -243,11 +259,12 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
         const key = `${box.shape ?? 'box'}|${box.color}|${box.opacity ?? 1}`;
         groups.set(key, [...(groups.get(key) ?? []), box]);
       }
-      const sphere = new THREE.SphereGeometry(0.5, 16, 12);
+      // Cada forma es una geometría de tamaño 1 que se escala a la caja del mueble.
+      const shapes = { box: unit, sphere: new THREE.SphereGeometry(0.5, 16, 12), reposera: loungerGeometry() };
       for (const boxes of groups.values()) {
         const { color, opacity, shape } = boxes[0];
         const material = lambert(color, opacity);
-        const mesh = new THREE.InstancedMesh(shape === 'sphere' ? sphere : unit, material, boxes.length);
+        const mesh = new THREE.InstancedMesh(shapes[shape ?? 'box'], material, boxes.length);
         boxes.forEach((b, i) => mesh.setMatrixAt(i, m4.makeScale(b.w, b.h, b.d).setPosition(b.x, b.y, b.z)));
         three.add(mesh);
       }
