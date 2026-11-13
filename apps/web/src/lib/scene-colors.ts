@@ -16,10 +16,11 @@ export const FOUND: MarkColors = { unit: 0xe58d92, books: 0xf3cdd0, shelf: 0xc82
 // neighbor: mueble vecino cuando el código cae en un hueco entre dos rangos.
 export const NEIGHBOR: MarkColors = { unit: 0x8fd3d6, books: 0xd3eeef, shelf: 0x00a2a8 };
 
-// Muebles sin marcar: madera apagada y libros grises, para que nada compita
-// con la marca.
+// Muebles sin marcar: madera apagada y libros en azules, sin rojos ni
+// turquesas, para que nada compita con la marca.
 export const WOOD = 0xc7a57a;
-export const BOOKS = [0x7d8ca3, 0x9aa7b9, 0x66768f, 0xb3bdcb];
+// Lomos en tonos de azul, de más apagado a más vivo.
+export const BOOKS = [0x7d8ca3, 0x9aa7b9, 0x66768f, 0xb3bdcb, 0x4f6f9a, 0x6f93c0, 0x34507a, 0x8fb0d8];
 export const BACKGROUND = 0xeef2f0;
 export const ROUTE = 0x002855; // --tec-azul
 export const ROUTE_TRACK = 0x8fa8c9;

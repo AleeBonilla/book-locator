@@ -26,6 +26,19 @@ type View = 'todo' | 'camino' | 'resultado';
 
 // El plano no trae alturas: todos los muebles miden lo mismo.
 const ALTO = 42;
+
+// Generador pseudoaleatorio con semilla (mulberry32): los libros de un mueble
+// salen iguales en cada visita.
+function seeded(text: string): () => number {
+  let a = 0;
+  for (const ch of text) a = (Math.imul(a, 31) + ch.charCodeAt(0)) | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 const GROSOR = 0.7;
 const FOV = 30;
 const ANIMATION_MS = 600;
@@ -137,8 +150,8 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     const m4 = new THREE.Matrix4();
     const tint = new THREE.Color();
 
-    // Muebles: cada travesaño, parante y hilera de libros es una instancia de
-    // la misma caja, así toda la sala es una sola llamada de dibujo.
+    // Muebles: cada travesaño, parante y libro es una instancia de la misma
+    // caja, así toda la sala es una sola llamada de dibujo.
     interface Unit {
       cx: number;
       cz: number;
@@ -147,13 +160,16 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       long: number;
       across: number;
       n: number; // anaqueles; 0 = bloque cerrado
+      height: number;
       first: number; // primera instancia del marco
       frameCount: number;
-      books: number; // primera instancia de los libros (una por anaquel, de abajo hacia arriba)
+      // Por anaquel, de abajo hacia arriba: primera instancia de sus libros y cuántos son.
+      shelves: [number, number][];
     }
     const counts = footprints.map((f) => shelfCounts[f.code] ?? 0);
-    const total = counts.reduce((sum, n) => sum + (n > 0 ? 3 + 2 * n : 1), 0);
-    const shelving = new THREE.InstancedMesh(unit, lambert(0xffffff), total);
+    // Primero se arma la lista de cajas (la cantidad de libros es aleatoria) y
+    // después la malla con el total.
+    const pieces: number[][] = [];
     const base: number[] = [];
     const units = new Map<string, Unit>();
     footprints.forEach((f, index) => {
@@ -161,27 +177,46 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
       const alongX = f.w >= f.d;
       const long = alongX ? f.w : f.d;
       const across = alongX ? f.d : f.w;
-      const u: Unit = { rect: f, cx: f.x + f.w / 2, cz: f.z + f.d / 2, alongX, long, across, n, first: base.length, frameCount: n > 0 ? n + 3 : 1, books: base.length + n + 3 };
+      // En la sala, los muebles de seis anaqueles son un poco más bajos que
+      // los de cinco: un cuarto de anaquel menos.
+      const height = n >= 6 ? ALTO * 0.95 : ALTO;
+      const u: Unit = { rect: f, cx: f.x + f.w / 2, cz: f.z + f.d / 2, alongX, long, across, n, height, first: base.length, frameCount: n > 0 ? n + 3 : 1, shelves: [] };
       units.set(f.code, u);
       // (a lo largo, alto, a lo ancho) -> x, y, z.
       const put = (along: number, y: number, cross: number, sl: number, sh: number, sa: number, color: number) => {
         const [x, z, w, d] = alongX ? [u.cx + along, u.cz + cross, sl, sa] : [u.cx + cross, u.cz + along, sa, sl];
-        shelving.setMatrixAt(base.length, m4.makeScale(w, sh, d).setPosition(x, y, z));
+        pieces.push([x, y, z, w, sh, d]);
         base.push(color);
       };
       if (n === 0) {
-        put(0, ALTO / 2, 0, long, ALTO, across, WOOD);
+        put(0, height / 2, 0, long, height, across, WOOD);
         return;
       }
-      const step = ALTO / n;
-      put(-long / 2 + GROSOR / 2, ALTO / 2, 0, GROSOR, ALTO, across, WOOD);
-      put(long / 2 - GROSOR / 2, ALTO / 2, 0, GROSOR, ALTO, across, WOOD);
+      const step = height / n;
+      put(-long / 2 + GROSOR / 2, height / 2, 0, GROSOR, height, across, WOOD);
+      put(long / 2 - GROSOR / 2, height / 2, 0, GROSOR, height, across, WOOD);
       for (let i = 0; i <= n; i++) put(0, i * step + GROSOR / 2, 0, long, GROSOR, across, WOOD);
+      // Libros de grosor y alto distintos, con anaqueles a medio llenar, como
+      // en la sala. La semilla sale del código para que un mueble se vea igual
+      // en cada visita.
+      const random = seeded(f.code);
+      const room = long - 2 * GROSOR - 0.6;
+      const gap = step - GROSOR;
       for (let i = 0; i < n; i++) {
-        const h = step * 0.6;
-        put(0, i * step + GROSOR + h / 2, 0, long - 2 * GROSOR - 0.6, h, across * 0.7, BOOKS[(base.length * 7) % BOOKS.length]);
+        const start = base.length;
+        const filled = room * (0.55 + random() * 0.45);
+        for (let at = 0; ; ) {
+          const thick = 1 + random() * 1.4;
+          if (at + thick > filled) break;
+          const tall = gap * (0.55 + random() * 0.37);
+          put(-room / 2 + at + thick / 2, i * step + GROSOR + tall / 2, 0, thick, tall, across * (0.55 + random() * 0.2), BOOKS[Math.floor(random() * BOOKS.length)]);
+          at += thick + 0.15;
+        }
+        u.shelves.push([start, base.length - start]);
       }
     });
+    const shelving = new THREE.InstancedMesh(unit, lambert(0xffffff), pieces.length);
+    pieces.forEach(([x, y, z, w, sh, d], index) => shelving.setMatrixAt(index, m4.makeScale(w, sh, d).setPosition(x, y, z)));
     const paint = (index: number, color: number) => shelving.setColorAt(index, tint.setHex(color));
     base.forEach((color, index) => paint(index, color));
     three.add(shelving);
@@ -416,13 +451,17 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
           if (!u) return null;
           const colors = h.kind === 'neighbor' ? NEIGHBOR : FOUND;
           for (let i = 0; i < u.frameCount; i++) mark(u.first + i, colors.unit);
-          for (let i = 0; i < u.n; i++) mark(u.books + i, colors.books);
+          const books = (shelf: number, color: number) => {
+            const [start, count] = u.shelves[shelf];
+            for (let k = 0; k < count; k++) mark(start + k, color);
+          };
+          for (let i = 0; i < u.n; i++) books(i, colors.books);
           // La posición 1 es el anaquel de arriba; las instancias van de abajo hacia arriba.
           for (const position of h.shelves ?? []) {
             const i = u.n - position;
             if (i < 0 || i >= u.n) continue;
-            mark(u.books + i, colors.shelf);
-            const step = ALTO / u.n;
+            books(i, colors.shelf);
+            const step = u.height / u.n;
             const halo = new THREE.Mesh(unit, haloMaterials[h.kind === 'neighbor' ? 1 : 0]);
             halo.scale.set(u.alongX ? u.long + 1.2 : u.across + 1.6, step, u.alongX ? u.across + 1.6 : u.long + 1.2);
             halo.position.set(u.cx, i * step + step / 2 + GROSOR / 2, u.cz);
@@ -431,7 +470,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
             halos.push(halo);
           }
           found.push(u.rect);
-          return new THREE.Vector3(u.cx, ALTO + 2, u.cz);
+          return new THREE.Vector3(u.cx, u.height + 2, u.cz);
         });
         resultBox = found.length ? boundsOf(found) : null;
         shelving.instanceColor!.needsUpdate = true;
