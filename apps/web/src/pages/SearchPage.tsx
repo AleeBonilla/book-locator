@@ -51,10 +51,10 @@ export function SearchPage() {
     );
   }, []);
 
-  // Las dos vistas usan la escena: la 2D es la misma sala sin perspectiva.
-  const load3D = offered;
+  // Con ?vista=2d no se descarga three.js: se pide al pasar a 3D.
+  const load3D = offered && !want2D;
   useEffect(() => {
-    // Ya está todo cargado: no se pide otra vez.
+    // Al volver de 2D a 3D ya está todo cargado: no se pide otra vez.
     if (!load3D || (modules && structure)) return;
     let cancelled = false;
     // Si un trozo no carga, se queda el 2D en vez de dejar la página en blanco.
@@ -79,7 +79,7 @@ export function SearchPage() {
   // Pasa por sanitizeMap como todo lo que se inserta en la página.
   const flatSvg = useMemo(() => (offered && footprints ? sanitizeMap(flatPlanSvg(footprints)) : null), [offered, footprints]);
   const can3D = offered && footprints !== null && !broken;
-  const view3D = can3D && modules && structure && footprints ? { Map3D: modules[0].Map3D, ShelfUnit3D: modules[1].ShelfUnit3D, footprints, structure } : null;
+  const view3D = can3D && !want2D && modules && structure && footprints ? { Map3D: modules[0].Map3D, ShelfUnit3D: modules[1].ShelfUnit3D, footprints, structure } : null;
   const is3D = view3D !== null;
   const markBroken = useCallback(() => setBroken(true), []);
 
@@ -194,7 +194,7 @@ export function SearchPage() {
   useEffect(() => {
     if (refocus.current) switchButton.current?.focus();
     refocus.current = false;
-  }, [is3D, want2D]);
+  }, [is3D]);
   const toggleView = () => {
     const next = new URLSearchParams(params);
     if (want2D) next.delete('vista');
@@ -202,9 +202,9 @@ export function SearchPage() {
     refocus.current = true;
     setParams(next, { replace: true });
   };
-  // Solo con la escena a la vista: sin ella (WebGL no arrancó, o todavía
-  // carga) queda el plano dibujado y no hay otra vista a la que cambiar.
-  const viewSwitch = is3D && (
+  // Solo con la vista 3D a la vista, o si el lector eligió 2D: mientras carga three.js
+  // el botón diría "2D" sin hacer nada visible.
+  const viewSwitch = can3D && (is3D || want2D) && (
     <button
       ref={switchButton}
       type="button"
@@ -224,9 +224,6 @@ export function SearchPage() {
           {map.status === 'ready' &&
             (view3D ? (
               <view3D.Map3D
-                // Cada vista arma su propia escena y su propio encuadre.
-                key={want2D ? '2d' : '3d'}
-                flat={want2D}
                 footprints={view3D.footprints}
                 shelfCounts={view3D.structure}
                 highlights={highlights}

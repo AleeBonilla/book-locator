@@ -91,9 +91,9 @@ Los requerimientos que se derivan de estas historias, con su trazabilidad, está
 
 **Como** lector, **quiero** poder pasar al plano 2D **para** usar la vista que me resulte más clara o más ligera.
 
-- La vista 2D es la misma sala sin perspectiva, como un plano isométrico, con los mismos colores, los anaqueles, la marca y el camino. Se arrastra para desplazarla y el botón «Girar» la gira un cuarto de vuelta, para verla desde sus cuatro ángulos. No tiene el recorrido.
-- Si la escena no arranca (sin WebGL2), se muestra la sala dibujada desde arriba, con los mismos colores; si el plano no se puede convertir, o el 3D está apagado, el dibujo original.
+- El plano 2D muestra la misma sala vista desde arriba, con los colores y el mobiliario de la vista 3D. Si el plano no se puede convertir, o el 3D está apagado, se muestra el dibujo original.
 - Un botón («2D» / «3D») cambia de vista y conserva el código buscado; `?vista=2d` en la dirección abre el plano 2D, y se puede compartir.
+- Si la página se abre con `?vista=2d`, no se descarga la librería del 3D hasta que se pide pasar a 3D.
 - Quien administra el sistema puede apagar el 3D al compilar la web con `VITE_VISTA_3D=off`; entonces la búsqueda siempre es 2D y no hay botón de cambio.
 
 *Frontend:* `pages/SearchPage.tsx`.
