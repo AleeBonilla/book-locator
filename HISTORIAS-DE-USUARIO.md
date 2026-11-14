@@ -91,7 +91,7 @@ Los requerimientos que se derivan de estas historias, con su trazabilidad, está
 
 **Como** lector, **quiero** poder pasar al plano 2D **para** usar la vista que me resulte más clara o más ligera.
 
-- El plano 2D muestra la misma sala vista desde arriba, con los colores y el mobiliario de la vista 3D. Si el plano no se puede convertir, o el 3D está apagado, se muestra el dibujo original.
+- El plano 2D muestra la misma sala vista desde arriba, con los colores y el mobiliario de la vista 3D y el camino punteado desde la entrada. Es un dibujo, sin WebGL, para que funcione en cualquier navegador. Si el plano no se puede convertir, o el 3D está apagado, se muestra el dibujo original.
 - Un botón («2D» / «3D») cambia de vista y conserva el código buscado; `?vista=2d` en la dirección abre el plano 2D, y se puede compartir.
 - Si la página se abre con `?vista=2d`, no se descarga la librería del 3D hasta que se pide pasar a 3D.
 - Quien administra el sistema puede apagar el 3D al compilar la web con `VITE_VISTA_3D=off`; entonces la búsqueda siempre es 2D y no hay botón de cambio.

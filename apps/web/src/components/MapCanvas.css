@@ -198,3 +198,14 @@
   font-size: 0.75rem;
   font-weight: 650;
 }
+
+/* Camino del plano 2D: el punteado avanza hacia el mueble. */
+.lienzo .plano-camino {
+  animation: plano-camino 900ms linear infinite;
+}
+
+@keyframes plano-camino {
+  to {
+    stroke-dashoffset: -7;
+  }
+}

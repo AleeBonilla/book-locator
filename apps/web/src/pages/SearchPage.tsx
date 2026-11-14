@@ -4,6 +4,7 @@ import { MapCanvas, type Insets, type MapHighlight } from '../components/MapCanv
 import { SearchResults } from '../components/SearchResults.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
 import { ApiError, type SearchResponse } from '../lib/api-types.ts';
+import { routeFromEntrance } from '../lib/entrance-route.ts';
 import { flatPlanSvg } from '../lib/plan-2d.ts';
 import { planGeometry } from '../lib/plan-geometry.ts';
 import { fetchMap, fetchStructure, search } from '../lib/search.ts';
@@ -74,10 +75,6 @@ export function SearchPage() {
   }, [load3D, modules, structure]);
 
   const footprints = useMemo(() => (map.status === 'ready' ? planGeometry(map.svg) : null), [map]);
-  // El plano 2D usa los colores y el mobiliario de la vista 3D cuando el plano
-  // se pudo convertir; si no (o con el 3D apagado), queda el dibujo original.
-  // Pasa por sanitizeMap como todo lo que se inserta en la página.
-  const flatSvg = useMemo(() => (offered && footprints ? sanitizeMap(flatPlanSvg(footprints)) : null), [offered, footprints]);
   const can3D = offered && footprints !== null && !broken;
   const view3D = can3D && !want2D && modules && structure && footprints ? { Map3D: modules[0].Map3D, ShelfUnit3D: modules[1].ShelfUnit3D, footprints, structure } : null;
   const is3D = view3D !== null;
@@ -184,6 +181,16 @@ export function SearchPage() {
       return { code, kind, shelves: [...sets[kind]].filter((position) => position > 0).sort((a, b) => a - b) };
     });
   }, [response]);
+
+  // El plano 2D es un dibujo, sin WebGL: sirve en cualquier navegador. Usa los
+  // colores y el mobiliario de la vista 3D, y lleva el camino al resultado. Si
+  // el plano no se pudo convertir (o el 3D está apagado), queda el original.
+  // Pasa por sanitizeMap como todo lo que se inserta en la página.
+  const flatSvg = useMemo(() => {
+    if (is3D || !offered || !footprints) return null;
+    const found = highlights.find((h) => h.kind === 'found')?.code;
+    return sanitizeMap(flatPlanSvg(footprints, routeFromEntrance(footprints, found)));
+  }, [is3D, offered, footprints, highlights]);
 
   const invalid = state.status === 'invalid';
 

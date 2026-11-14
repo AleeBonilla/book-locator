@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Footprint } from '../lib/plan-geometry.ts';
-import { SALA_GENERAL, matchesPlan, roomObstacles } from '../lib/room-sala-general.ts';
-import { approachPoints, findRoute, type Point, type Rect } from '../lib/route.ts';
+import { routeFromEntrance } from '../lib/entrance-route.ts';
+import { SALA_GENERAL, matchesPlan } from '../lib/room-sala-general.ts';
+import type { Point, Rect } from '../lib/route.ts';
 import { BACKGROUND, BOOKS, FOUND, NEIGHBOR, ROUTE, ROUTE_TRACK, WOOD } from '../lib/scene-colors.ts';
 import { CONTROLS_HEIGHT, type Insets, type MapHighlight } from './MapCanvas.tsx';
 import './MapCanvas.css';
@@ -88,26 +89,6 @@ function boundsOf(rects: Rect[]): Rect {
   };
 }
 
-const lengthOf = (route: Point[]) => route.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - route[i - 1][0], p[1] - route[i - 1][1]) : 0), 0);
-
-// Camino desde la entrada hasta el primer resultado encontrado: el más corto
-// de los que llegan a algún lado largo del mueble.
-function routeTo(footprints: Footprint[], floor: Rect, highlights: MapHighlight[]): Point[] | null {
-  const target = highlights.find((h) => h.kind === 'found');
-  const unit = target && footprints.find((f) => f.code === target.code);
-  if (!unit) return null;
-  const obstacles: Rect[] = [...footprints, ...roomObstacles(SALA_GENERAL)];
-  let best: Point[] | null = null;
-  for (const to of approachPoints(unit, obstacles)) {
-    const route = findRoute({ obstacles, bounds: floor, from: SALA_GENERAL.entrance, to });
-    if (route && (!best || lengthOf(route) < lengthOf(best))) best = route;
-  }
-  if (!best) return null;
-  // Los codos de los extremos pueden dejar tramos de largo casi cero.
-  const clean = best.filter((p, i, all) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) >= 1.5);
-  return clean.length >= 2 ? clean : null;
-}
-
 // Controles que expone la escena al resto del componente.
 interface SceneApi {
   mark: (highlights: MapHighlight[], route: Point[] | null) => void;
@@ -143,7 +124,7 @@ export function Map3D({ footprints, shelfCounts, highlights, getInsets, focusKey
     const b = boundsOf(footprints);
     return { x: b.x - MARGEN_PISO, z: b.z - MARGEN_PISO, w: b.w + 2 * MARGEN_PISO, d: b.d + 2 * MARGEN_PISO };
   }, [footprints, matches]);
-  const route = useMemo(() => (matches ? routeTo(footprints, floor, highlights) : null), [matches, footprints, floor, highlights]);
+  const route = useMemo(() => routeFromEntrance(footprints, highlights.find((h) => h.kind === 'found')?.code), [footprints, highlights]);
 
   // Construye la escena una vez por plano.
   useEffect(() => {
